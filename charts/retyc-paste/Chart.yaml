@@ -1,0 +1,53 @@
+apiVersion: v2
+name: retyc-paste
+description: >-
+  Zero-knowledge pastebin: end-to-end encrypted in the browser, burn after reading,
+  expiration, REST API and MCP server. A single static Go binary, local or S3 storage.
+type: application
+# Chart version: bump it on every chart change (SemVer), independently of the application.
+version: 0.1.0
+# Version of retyc-paste deployed by default (image tag).
+appVersion: "0.0.7"
+kubeVersion: ">=1.30.0-0"
+home: https://paste.retyc.com
+icon: https://raw.githubusercontent.com/retyc/retyc-paste/master/.media/Retyc_Logo_Blue.png
+sources:
+  - https://github.com/retyc/retyc-paste
+keywords:
+  - pastebin
+  - paste
+  - privatebin
+  - zero-knowledge
+  - encryption
+  - secrets
+  - mcp
+maintainers:
+  - name: Retyc
+    email: contact@retyc.com
+    url: https://retyc.com
+annotations:
+  artifacthub.io/license: AGPL-3.0-only
+  artifacthub.io/category: security
+  artifacthub.io/operator: "false"
+  artifacthub.io/prerelease: "false"
+  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/images: |
+    - name: retyc-paste
+      image: ghcr.io/retyc/retyc-paste:0.0.7
+      platforms:
+        - linux/amd64
+        - linux/arm64
+  artifacthub.io/links: |
+    - name: Public instance
+      url: https://paste.retyc.com
+    - name: Documentation
+      url: https://paste.retyc.com/docs
+    - name: Source
+      url: https://github.com/retyc/retyc-paste
+    - name: Chart source
+      url: https://github.com/retyc/retyc-paste/tree/master/charts/retyc-paste
+    - name: Support
+      url: https://github.com/retyc/retyc-paste/issues
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial release of the chart

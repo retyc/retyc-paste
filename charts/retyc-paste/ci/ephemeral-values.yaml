@@ -1,0 +1,19 @@
+# No claim (emptyDir), custom settings, head HTML, metrics Service and NetworkPolicy.
+publicUrl: http://paste.example.com
+storage:
+  persistence:
+    enabled: false
+config:
+  log_format: json
+  max_size: 1048576
+  expirations: [5m, 1h, 1d]
+  default_expiration: 1h
+  rate_create: 0
+  trusted_proxies: [10.0.0.0/8, 192.168.0.0/16]
+headHtml: |
+  <meta name="x-chart-test" content="1">
+metrics:
+  service:
+    enabled: true
+networkPolicy:
+  enabled: true

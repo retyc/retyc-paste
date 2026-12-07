@@ -1,0 +1,323 @@
+# Default values for retyc-paste.
+# The storage section decides how many replicas can run: see README.md.
+
+# -- Override the chart name used in resource names and labels
+nameOverride: ""
+# -- Override the full name of the resources (default: release name + chart name)
+fullnameOverride: ""
+# -- Labels added to every resource
+commonLabels: {}
+
+image:
+  # -- Image repository
+  repository: ghcr.io/retyc/retyc-paste
+  # -- Image tag (default: the chart `appVersion`)
+  tag: ""
+  # -- Image digest (`sha256:...`); takes precedence over the tag
+  digest: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Image pull secrets
+imagePullSecrets: []
+
+# -- Number of replicas. More than one requires shared storage: `storage.type=s3`, or a
+# `ReadWriteMany` volume. See [Storage and replicas](#storage-and-replicas)
+replicaCount: 1
+
+# -- Deployment update strategy. Empty: chosen from the storage, `RollingUpdate` when it is
+# shared (S3 or `ReadWriteMany`), `Recreate` otherwise (a `ReadWriteOnce` volume cannot be
+# attached to the old and the new pod on two nodes)
+updateStrategy: {}
+
+# -- Number of old ReplicaSets kept for rollbacks
+revisionHistoryLimit: 3
+
+# -- Public origin of the instance, e.g. `https://paste.example.com` (no path): the base of
+# share links, canonical URLs and the sitemap. Empty: derived from the first Ingress host
+# when the Ingress is enabled, else from each request. **Set it in production**
+publicUrl: ""
+
+# -- Application settings, by configuration key (snake_case, see the
+# [configuration reference](https://github.com/retyc/retyc-paste#configuration)): each
+# `key: value` becomes the `RETYC_PASTE_<KEY>` environment variable. Lists are joined with
+# commas. Keys owned by the chart (`listen`, `metrics_listen`, `public_url`, `storage`,
+# `data_dir`, `s3_*`, `head_html_file`) are refused: use the dedicated values
+config:
+  # -- Log format: `json` or `text`
+  log_format: json
+  # trusted_proxies: [10.42.0.0/16]   # CIDRs of your ingress controller pods, see README
+  # max_size: 1MiB
+  # expirations: [5m, 1h, 1d, 1w]
+  # default_expiration: 1h
+  # allow_server_encryption: false
+  # mcp_enabled: false
+
+# -- HTML added as is before `</head>` of every page (e.g. a `<script defer src="...">`
+# tag), mounted from a ConfigMap. The CSP still applies (`config.csp`). A script added this
+# way can read keys and decrypted pastes: only use an origin you trust
+headHtml: ""
+
+storage:
+  # -- Storage backend: `local` (files on a volume) or `s3` (any S3-compatible endpoint)
+  type: local
+
+  # Volume of the `local` backend. Ignored with `storage.type=s3`.
+  persistence:
+    # -- Store pastes on a PersistentVolumeClaim. `false` uses an `emptyDir`: pastes are
+    # lost whenever the pod is rescheduled
+    enabled: true
+    # -- Use an existing claim instead of creating one. Set `accessModes` to the modes of
+    # that claim: they drive the update strategy and the replica check
+    existingClaim: ""
+    # -- StorageClass of the created claim. Empty: the cluster default, `-`: none (static
+    # provisioning)
+    storageClass: ""
+    # -- Access modes of the claim. `ReadWriteOnce` (or `ReadWriteOncePod`): a single
+    # replica, `Recreate` updates. `ReadWriteMany`: several replicas and rolling updates
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the created claim
+    size: 1Gi
+    # -- Annotations of the created claim
+    annotations: {}
+    # -- Label selector of the created claim (static provisioning)
+    selector: {}
+    # -- Keep the created claim (and its pastes) when the release is uninstalled
+    retain: false
+    # -- Sub-path of the volume to mount
+    subPath: ""
+
+  s3:
+    # -- S3 endpoint (`host[:port]` or URL, https by default). Required with
+    # `storage.type=s3`
+    endpoint: ""
+    # -- S3 region
+    region: ""
+    # -- S3 bucket (must exist). Required with `storage.type=s3`
+    bucket: ""
+    # -- Key prefix inside the bucket
+    prefix: ""
+    # -- Path-style addressing (RustFS, Garage, Ceph)
+    usePathStyle: false
+    # -- Skip the TLS certificate verification of the endpoint (testing only)
+    insecure: false
+    # -- Access key, stored in a Secret created by the chart. Leave both keys empty to use
+    # ambient credentials (IAM role of the ServiceAccount or of the node)
+    accessKey: ""
+    # -- Secret key, stored in a Secret created by the chart
+    secretKey: ""
+    # -- Existing Secret holding the credentials (instead of `accessKey` / `secretKey`)
+    existingSecret: ""
+    existingSecretKeys:
+      # -- Key of the access key in `existingSecret`
+      accessKey: access-key
+      # -- Key of the secret key in `existingSecret`
+      secretKey: secret-key
+
+serviceAccount:
+  # -- Create a ServiceAccount
+  create: true
+  # -- Name of the ServiceAccount (default: the full name, or `default` when not created)
+  name: ""
+  # -- Annotations of the ServiceAccount (e.g. `eks.amazonaws.com/role-arn` for S3 access)
+  annotations: {}
+  # -- Mount the ServiceAccount token in the pod. retyc-paste never calls the Kubernetes API
+  automount: false
+
+# -- Annotations of the pods
+podAnnotations: {}
+# -- Extra labels of the pods
+podLabels: {}
+
+# -- Pod security context. The image runs as the distroless `nonroot` user (65532);
+# `fsGroup` makes the data volume writable by it
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container security context (compatible with the `restricted` Pod Security Standard)
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  # -- Service type
+  type: ClusterIP
+  # -- Service port (public listener only: probes and metrics are never exposed here)
+  port: 80
+  # -- Annotations of the Service
+  annotations: {}
+
+ingress:
+  # -- Create an Ingress
+  enabled: false
+  # -- IngressClass name
+  className: ""
+  # -- Annotations of the Ingress
+  annotations: {}
+  # -- Hosts and paths. retyc-paste must own the root of its origin: keep `path: /`
+  hosts:
+    - host: paste.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- TLS configuration, e.g. `[{secretName: paste-tls, hosts: [paste.example.com]}]`
+  tls: []
+
+# Gateway API, as an alternative to the Ingress.
+httpRoute:
+  # -- Create an HTTPRoute (`gateway.networking.k8s.io/v1`)
+  enabled: false
+  # -- Annotations of the HTTPRoute
+  annotations: {}
+  # -- Gateways the route attaches to, e.g. `[{name: public, namespace: gateway-system}]`
+  parentRefs: []
+  # -- Hostnames of the route. Set `publicUrl` too: it is not derived from them
+  hostnames: []
+
+# -- Resource requests and limits. The process idles around 15 MiB
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  # limits:
+  #   memory: 128Mi
+
+# -- Liveness probe, on the private port
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: metrics
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# -- Readiness probe, on the private port: fails when the storage does not answer and
+# during the graceful shutdown
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: metrics
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# -- Startup probe, on the private port
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: metrics
+  periodSeconds: 2
+  timeoutSeconds: 3
+  failureThreshold: 30
+
+# -- Container lifecycle hooks. The default waits before the shutdown starts, so the pod
+# has left the Service endpoints when it stops accepting connections (the image has no
+# shell: use the native `sleep` action)
+lifecycle:
+  preStop:
+    sleep:
+      seconds: 5
+
+# -- Seconds given to the pod to stop: the `preStop` sleep plus the graceful shutdown (up to
+# 15 s)
+terminationGracePeriodSeconds: 30
+
+autoscaling:
+  # -- Create a HorizontalPodAutoscaler. Requires shared storage, like `replicaCount` > 1
+  enabled: false
+  # -- Minimum number of replicas
+  minReplicas: 2
+  # -- Maximum number of replicas
+  maxReplicas: 5
+  # -- Target average CPU utilization (percent of the request), empty to disable
+  targetCPUUtilizationPercentage: 80
+  # -- Target average memory utilization (percent of the request), empty to disable
+  targetMemoryUtilizationPercentage: ""
+  # -- Scaling behavior (`spec.behavior` of the HorizontalPodAutoscaler)
+  behavior: {}
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget. With a single replica it blocks node drains: enable it
+  # with several replicas only
+  enabled: false
+  # -- Minimum available pods (number or percentage). Takes precedence over `maxUnavailable`
+  minAvailable: ""
+  # -- Maximum unavailable pods (number or percentage)
+  maxUnavailable: 1
+
+metrics:
+  service:
+    # -- Create a separate ClusterIP Service for the private port (`/metrics`). Always
+    # created with the ServiceMonitor
+    enabled: false
+    # -- Port of the metrics Service
+    port: 9090
+    # -- Annotations of the metrics Service (e.g. `prometheus.io/scrape: "true"`)
+    annotations: {}
+  serviceMonitor:
+    # -- Create a ServiceMonitor (requires the Prometheus Operator CRDs)
+    enabled: false
+    # -- Namespace of the ServiceMonitor (default: the release namespace)
+    namespace: ""
+    # -- Extra labels of the ServiceMonitor (e.g. the `release` label your Prometheus selects)
+    labels: {}
+    # -- Scrape interval (default: the Prometheus one)
+    interval: ""
+    # -- Scrape timeout (default: the Prometheus one)
+    scrapeTimeout: ""
+    # -- Relabelings applied to the target before scraping
+    relabelings: []
+    # -- Relabelings applied to the samples before ingestion
+    metricRelabelings: []
+
+networkPolicy:
+  # -- Create a NetworkPolicy restricting the traffic entering the pods (egress is left
+  # open: the S3 backend needs it)
+  enabled: false
+  # -- Peers allowed to reach the public port, e.g. the namespace of your ingress
+  # controller. Empty: everyone
+  ingressFrom: []
+  # -- Peers allowed to reach the private port (probes from the kubelet are not subject to
+  # NetworkPolicies). Empty: nobody, e.g.
+  # `[{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]`
+  metricsFrom: []
+
+# -- Extra environment variables of the container (override everything else)
+extraEnv: []
+# -- Extra `envFrom` sources of the container (e.g. a Secret of `RETYC_PASTE_*` variables)
+extraEnvFrom: []
+# -- Extra volumes of the pod
+extraVolumes: []
+# -- Extra volume mounts of the container
+extraVolumeMounts: []
+
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity
+affinity: {}
+# -- Topology spread constraints
+topologySpreadConstraints: []
+# -- Priority class of the pods
+priorityClassName: ""
+
+tests:
+  image:
+    # -- Image of the `helm test` pod (needs `wget`)
+    repository: busybox
+    # -- Tag of the `helm test` image
+    tag: "1.37"
+
+# -- Extra manifests deployed with the release (list of objects or of templated strings)
+extraObjects: []

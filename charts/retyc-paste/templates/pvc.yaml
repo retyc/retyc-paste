@@ -1,0 +1,32 @@
+{{- $p := .Values.storage.persistence }}
+{{- if and (eq .Values.storage.type "local") $p.enabled (not $p.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "retyc-paste.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "retyc-paste.labels" . | nindent 4 }}
+  {{- if or $p.annotations $p.retain }}
+  annotations:
+    {{- if $p.retain }}
+    helm.sh/resource-policy: keep
+    {{- end }}
+    {{- with $p.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml $p.accessModes | nindent 4 }}
+  {{- if $p.storageClass }}
+  storageClassName: {{ ternary "" $p.storageClass (eq $p.storageClass "-") | quote }}
+  {{- end }}
+  {{- with $p.selector }}
+  selector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size | quote }}
+{{- end }}
