@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "retyc-paste.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "retyc-paste.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "retyc-paste.selectorLabels" . | nindent 4 }}
+{{- if or .Values.metrics.service.enabled .Values.metrics.serviceMonitor.enabled }}
+---
+# Private port, on its own ClusterIP Service: never routed by the Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "retyc-paste.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "retyc-paste.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+  {{- with .Values.metrics.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.service.port }}
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    {{- include "retyc-paste.selectorLabels" . | nindent 4 }}
+{{- end }}

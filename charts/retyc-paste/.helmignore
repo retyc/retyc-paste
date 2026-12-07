@@ -1,0 +1,15 @@
+# Patterns to ignore when building packages.
+.DS_Store
+.git/
+.gitignore
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/
+# Not needed at install time. Anchored: templates/tests/ (helm test) must stay.
+/ci/
+/tests/
+/artifacthub-repo.yml

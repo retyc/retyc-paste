@@ -1,0 +1,25 @@
+{{- if .Values.config }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "retyc-paste.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "retyc-paste.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.config }}
+  RETYC_PASTE_{{ upper $key }}: {{ include "retyc-paste.configValue" $value | quote }}
+  {{- end }}
+{{- end }}
+{{- if .Values.headHtml }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "retyc-paste.fullname" . }}-head-html
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "retyc-paste.labels" . | nindent 4 }}
+data:
+  head.html: {{ .Values.headHtml | quote }}
+{{- end }}

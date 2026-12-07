@@ -19,6 +19,15 @@ Module `github.com/retyc/retyc-paste`, licence AGPL-3.0. Public instance: **http
   Released by tagging `js/vX.Y.Z` (`.github/workflows/release-js.yml`): npm trusted publishing (OIDC,
   no token), the only place the npm CLI is used (bun cannot do OIDC). Bump with `cd js && bun run bump
   X.Y.Z`; procedure in `docs/releasing-js-packages.md`.
+- `charts/retyc-paste`: Helm chart. Released when its `version` changes on master
+  (`.github/workflows/release-chart.yml`, chart-releaser): Helm repository on the `gh-pages` branch
+  (`index.yaml` + hand-written landing page `index.html`, https://retyc.github.io/retyc-paste) and
+  `oci://ghcr.io/retyc/charts/retyc-paste`; procedure in `docs/releasing-helm-chart.md`.
+  Bump `version` in `Chart.yaml` on every chart change; `appVersion` and the `artifacthub.io/images`
+  annotation follow the application releases. `templates/_helpers.tpl` derives the update strategy
+  and refuses several replicas unless the storage is shared (S3 or `ReadWriteMany`): keep
+  `tests/*_test.yaml` (helm-unittest) in step with it. A new config key needs no chart change (`config`
+  map), unless the chart must own it (see the reserved list in `retyc-paste.validate`).
 
 ## Rules
 
@@ -40,6 +49,7 @@ Module `github.com/retyc/retyc-paste`, licence AGPL-3.0. Public instance: **http
 `docker compose --profile s3 up -d`, then `RETYC_PASTE_TEST_S3_ENDPOINT=http://127.0.0.1:9000
 RETYC_PASTE_TEST_S3_ACCESS_KEY=rustfsadmin RETYC_PASTE_TEST_S3_SECRET_KEY=rustfsadmin go test ./internal/store/...`.
 Local release dry run: `goreleaser release --snapshot --clean --skip=sign,sbom` (no cosign/syft here).
+Helm chart: `make chart-lint chart-test` (CI also installs it in kind).
 `make` lists all targets.
 
 ## Gotchas

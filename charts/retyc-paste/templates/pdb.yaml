@@ -1,0 +1,20 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "retyc-paste.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "retyc-paste.labels" . | nindent 4 }}
+spec:
+  {{- if not (kindIs "string" .Values.podDisruptionBudget.minAvailable) }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- else if .Values.podDisruptionBudget.minAvailable }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable | quote }}
+  {{- else }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "retyc-paste.selectorLabels" . | nindent 6 }}
+{{- end }}

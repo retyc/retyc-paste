@@ -1,0 +1,96 @@
+name: Release chart
+
+# Publishes charts/retyc-paste whenever its Chart.yaml version changes on master:
+# - a GitHub release per chart version (`retyc-paste-X.Y.Z`) holding the package, and the
+#   index.yaml of the Helm repository on the gh-pages branch, served with its landing page
+#   at https://retyc.github.io/retyc-paste;
+# - the same package on the OCI registry, oci://ghcr.io/retyc/charts/retyc-paste, signed
+#   with cosign (keyless, GitHub OIDC) like the container image.
+# The chart is versioned independently of the application (`vX.Y.Z` tags) and of the JS
+# packages (`js/vX.Y.Z`). Procedure: docs/releasing-helm-chart.md.
+on:
+  push:
+    branches: [master]
+    paths:
+      - charts/**
+      - .github/workflows/release-chart.yml
+  workflow_dispatch:
+
+concurrency:
+  group: release-chart
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub release, index.yaml on gh-pages
+      packages: write
+      id-token: write # cosign keyless signature
+    env:
+      CHART: charts/retyc-paste
+      REPOSITORY: ghcr.io/retyc/charts/retyc-paste
+    steps:
+      # Credentials are kept: chart-releaser pushes index.yaml to gh-pages with them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Configure git
+        run: |
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+      - name: Lint
+        run: make chart-lint
+      # Packages the chart when its version has no release yet, creates the release with the
+      # .tgz and regenerates index.yaml on gh-pages. Chart releases are not marked "latest",
+      # so the application's own v* releases keep that spot.
+      - name: chart-releaser
+        id: cr
+        uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
+        with:
+          charts_dir: charts
+          match_tags: retyc-paste-*
+          mark_as_latest: false
+          skip_existing: true
+        env:
+          CR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # helm, cosign and oras each keep their own registry credentials.
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Push to the OCI registry and sign
+        if: steps.cr.outputs.changed_charts != ''
+        run: |
+          shopt -s nullglob
+          for pkg in .cr-release-packages/*.tgz; do
+            version=$(helm show chart "$pkg" | awk '/^version:/ { gsub(/"/, "", $2); print $2; exit }')
+            # A version already in the registry is never overwritten, so a failed run can be re-run.
+            if oras manifest fetch "${REPOSITORY}:${version}" > /dev/null 2>&1; then
+              echo "${REPOSITORY}:${version} already published, not pushed again"
+            else
+              helm push "$pkg" "oci://${REPOSITORY%/*}"
+            fi
+            # By digest, so the tag cannot be swapped in between.
+            cosign sign --yes "${REPOSITORY}@$(oras resolve "${REPOSITORY}:${version}")"
+          done
+      # Artifact Hub reads the metadata of an OCI repository (artifacthub-repo.yml) from its
+      # `artifacthub.io` tag. Pushed on every run so edits to the file reach the registry.
+      - name: Artifact Hub repository metadata
+        working-directory: charts/retyc-paste
+        run: |
+          oras push "${REPOSITORY}:artifacthub.io" \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml

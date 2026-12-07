@@ -1,0 +1,41 @@
+{{- $url := include "retyc-paste.publicUrl" . -}}
+retyc-paste {{ .Chart.AppVersion }} is deployed as "{{ include "retyc-paste.fullname" . }}" in namespace "{{ .Release.Namespace }}".
+
+{{- if $url }}
+
+Open {{ $url }}
+{{- else }}
+
+Reach it from your machine:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "retyc-paste.fullname" . }} 8080:{{ .Values.service.port }}
+  # then open http://localhost:8080
+{{- end }}
+
+Storage: {{ .Values.storage.type }}
+{{- if eq .Values.storage.type "s3" }} (bucket "{{ .Values.storage.s3.bucket }}" on {{ .Values.storage.s3.endpoint }})
+{{- else if not .Values.storage.persistence.enabled }} on an emptyDir
+{{- else }} on the claim "{{ include "retyc-paste.claimName" . }}" ({{ join ", " .Values.storage.persistence.accessModes }})
+{{- end }}
+{{- if and (eq .Values.storage.type "local") (not .Values.storage.persistence.enabled) }}
+
+WARNING: persistence is disabled, pastes are lost whenever the pod is rescheduled.
+{{- end }}
+{{- if not $url }}
+
+WARNING: publicUrl is not set. Share links returned by the API and the MCP endpoint are
+derived from each request: set publicUrl to your public origin in production.
+{{- end }}
+{{- if and (or .Values.ingress.enabled .Values.httpRoute.enabled) (not (get (default dict .Values.config) "trusted_proxies")) }}
+
+WARNING: config.trusted_proxies is not set. Behind an ingress controller or a gateway,
+every visitor then shares one rate-limit bucket (2 pastes a minute for everyone). Set it
+to the CIDRs your proxy connects from, e.g. the pod network:
+
+  --set 'config.trusted_proxies={10.42.0.0/16}'
+{{- end }}
+{{- if or .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) }}
+
+Note: rate limits are counted in memory by each replica, so a client spread over N
+replicas gets up to N times the configured rates.
+{{- end }}
