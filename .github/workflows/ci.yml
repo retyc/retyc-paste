@@ -31,6 +31,7 @@ jobs:
       go: ${{ github.event_name != 'pull_request' || steps.filter.outputs.go == 'true' }}
       s3: ${{ github.event_name != 'pull_request' || steps.filter.outputs.s3 == 'true' }}
       release: ${{ github.event_name != 'pull_request' || steps.filter.outputs.release == 'true' }}
+      chart: ${{ github.event_name != 'pull_request' || steps.filter.outputs.chart == 'true' }}
       # Docker build on a pull request: the image recipe changed.
       docker: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.docker == 'true' }}
       # Docker publish on master: anything that ends up in the image changed.
@@ -83,6 +84,10 @@ jobs:
               - .goreleaser.yaml
               - Dockerfile
               - packaging/**
+            chart:
+              - *workflow
+              - charts/**
+              - Makefile
 
   web:
     name: Frontend
@@ -253,6 +258,54 @@ jobs:
         with:
           version: "~> v2"
           args: check
+
+  # Lint, unit tests, then a real install of every ci/*-values.yaml in a kind
+  # cluster, with the released image the chart points at (appVersion).
+  chart:
+    name: Helm chart
+    needs: changes
+    if: needs.changes.outputs.chart == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CHART: charts/retyc-paste
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+      - name: Lint and render
+        run: make chart-lint
+      - name: Unit tests
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest.git --version v1.3.0 --verify=false
+          make chart-test
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+      - name: Install and test
+        run: |
+          for values in "$CHART"/ci/*-values.yaml; do
+            name=$(basename "$values" -values.yaml)
+            echo "::group::${name}"
+            helm install "$name" "$CHART" --namespace "$name" --create-namespace -f "$values" --wait --timeout 3m
+            helm test "$name" --namespace "$name"
+            # A paste written to the storage and read back, through the Service.
+            kubectl --namespace "$name" port-forward "svc/${name}-retyc-paste" 18080:80 > /dev/null &
+            forward=$!
+            timeout 30 sh -c 'until curl -fs http://127.0.0.1:18080/api/v1/config > /dev/null; do sleep 1; done'
+            id=$(curl -fs -H 'Accept: application/json' --data-binary 'hello from the chart' \
+              http://127.0.0.1:18080/api/v1/pastes | jq -er .id)
+            curl -fs "http://127.0.0.1:18080/api/v1/pastes/${id}" | jq -e '.ciphertext | length > 0'
+            kill "$forward" && wait "$forward" 2> /dev/null || true
+            helm uninstall "$name" --namespace "$name" --wait
+            echo "::endgroup::"
+          done
+      - name: Cluster state
+        if: failure()
+        run: |
+          kubectl get all,pvc,events --all-namespaces
+          kubectl describe pods --all-namespaces --selector app.kubernetes.io/name=retyc-paste
+          kubectl logs --all-namespaces --selector app.kubernetes.io/name=retyc-paste --tail=100
 
   # Pull requests: build only, and only when the image recipe changed (the code
   # itself is covered by the jobs above). Pushes to master that change the

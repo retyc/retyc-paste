@@ -5,8 +5,9 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
+CHART   := charts/retyc-paste
 
-.PHONY: help generate web build test lint fmt run docker-build snapshot clean
+.PHONY: help generate web build test lint fmt run docker-build snapshot chart-lint chart-test clean
 
 help: ## List available targets
 	@awk 'BEGIN{FS=":.*##"} /^[a-zA-Z_-]+:.*##/ {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -39,6 +40,19 @@ docker-build: ## Build the image from source (Dockerfile.dev)
 
 snapshot: ## Local goreleaser snapshot (no publish)
 	goreleaser release --snapshot --clean
+
+chart-lint: ## Lint the Helm chart and render every ci/ value set
+	helm lint --strict $(CHART)
+	@for f in $(CHART)/ci/*.yaml $(CHART)/ci/render/*.yaml; do \
+		echo "==> $$f"; \
+		helm lint --strict --quiet $(CHART) -f "$$f" && helm template ci $(CHART) -f "$$f" > /dev/null || exit 1; \
+	done
+	@v=$$(awk '/^appVersion:/ { gsub(/"/, "", $$2); print $$2 }' $(CHART)/Chart.yaml); \
+		grep -q "image: ghcr.io/retyc/retyc-paste:$$v$$" $(CHART)/Chart.yaml \
+		|| { echo "Chart.yaml: the artifacthub.io/images annotation does not match appVersion $$v"; exit 1; }
+
+chart-test: ## Unit-test the Helm chart (needs the helm-unittest plugin)
+	helm unittest $(CHART)
 
 clean: ## Remove build artifacts
 	rm -rf bin dist coverage.out
