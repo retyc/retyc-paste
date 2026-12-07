@@ -1,6 +1,7 @@
 # Artifact Hub repository metadata (https://artifacthub.io/docs/topics/repositories/).
-# Pushed by the "Release chart" workflow as the `artifacthub.io` tag of
-# oci://ghcr.io/retyc/charts/retyc-paste. See docs/releasing-helm-chart.md.
+# Artifact Hub reads it from the `artifacthub.io` tag of the OCI repository
+# (ghcr.io/retyc/charts/retyc-paste:artifacthub.io), pushed by
+# .github/workflows/release-chart.yml. See docs/releasing-helm-chart.md.
 #
 # Once the repository is added on Artifact Hub, set its ID here to get the
 # "Verified publisher" badge:
