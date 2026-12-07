@@ -19,8 +19,10 @@ Module `github.com/retyc/retyc-paste`, licence AGPL-3.0. Public instance: **http
   Released by tagging `js/vX.Y.Z` (`.github/workflows/release-js.yml`): npm trusted publishing (OIDC,
   no token), the only place the npm CLI is used (bun cannot do OIDC). Bump with `cd js && bun run bump
   X.Y.Z`; procedure in `docs/releasing-js-packages.md`.
-- `charts/retyc-paste`: Helm chart, published as `oci://ghcr.io/retyc/charts/retyc-paste` by tagging
-  `chart/vX.Y.Z` (`.github/workflows/release-chart.yml`, procedure in `docs/releasing-helm-chart.md`).
+- `charts/retyc-paste`: Helm chart. Released when its `version` changes on master
+  (`.github/workflows/release-chart.yml`, chart-releaser): Helm repository on the `gh-pages` branch
+  (`index.yaml` + hand-written landing page `index.html`, https://retyc.github.io/retyc-paste) and
+  `oci://ghcr.io/retyc/charts/retyc-paste`; procedure in `docs/releasing-helm-chart.md`.
   Bump `version` in `Chart.yaml` on every chart change; `appVersion` and the `artifacthub.io/images`
   annotation follow the application releases. `templates/_helpers.tpl` derives the update strategy
   and refuses several replicas unless the storage is shared (S3 or `ReadWriteMany`): keep

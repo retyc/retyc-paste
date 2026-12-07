@@ -24,12 +24,21 @@ API and an MCP server. See it running at **[paste.retyc.com](https://paste.retyc
 ## Requirements
 
 - Kubernetes 1.30 or later
-- Helm 3.8 or later (OCI registries)
+- Helm 3.8 or later
 
 ## Install
 
-The chart is published as an OCI artifact on GitHub Container Registry: there is no
-repository to add.
+From the Helm repository, [retyc.github.io/retyc-paste](https://retyc.github.io/retyc-paste):
+
+```sh
+helm repo add retyc-paste https://retyc.github.io/retyc-paste
+helm repo update
+helm install retyc-paste retyc-paste/retyc-paste \
+  --namespace retyc-paste --create-namespace \
+  --set publicUrl=https://paste.example.com
+```
+
+Or from the OCI registry, with no repository to add (used in the examples below):
 
 ```sh
 helm install retyc-paste oci://ghcr.io/retyc/charts/retyc-paste \
@@ -326,8 +335,8 @@ helm uninstall retyc-paste --namespace retyc-paste
 
 ## Verify the chart
 
-Chart versions are signed with [cosign](https://docs.sigstore.dev/) (keyless, GitHub OIDC),
-like the container image they deploy:
+Chart versions on the OCI registry are signed with [cosign](https://docs.sigstore.dev/)
+(keyless, GitHub OIDC), like the container image they deploy:
 
 ```sh
 cosign verify ghcr.io/retyc/charts/retyc-paste:<x.y.z> \
