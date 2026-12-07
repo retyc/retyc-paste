@@ -65,6 +65,7 @@ its own domain.
 - REST API, CLI (`create`, `get`), MCP server (hosted or local over stdio) and a zero-knowledge
   JavaScript client ([`@retyc/paste`](js/client)).
 - Per-IP rate limiting, strict CSP, single binary with embedded frontend.
+- Docker image, deb/rpm packages and a [Helm chart](charts/retyc-paste) for Kubernetes.
 - Signed releases with SBOMs and build provenance.
 
 ---
@@ -85,6 +86,18 @@ Image tags: `latest` (last stable release), `X.Y` and `X.Y.Z`, and `master` / `s
 The image is distroless and has no shell, so there is no built-in `HEALTHCHECK`: probe
 `GET /healthz` or `GET /readyz` on the private port `9090` from your orchestrator (see
 [Health probes and metrics](#health-probes-and-metrics)); do not publish that port.
+
+### Kubernetes (Helm)
+
+```sh
+helm install retyc-paste oci://ghcr.io/retyc/charts/retyc-paste \
+  --namespace retyc-paste --create-namespace \
+  --set publicUrl=https://paste.example.com
+```
+
+The [Helm chart](charts/retyc-paste) stores pastes on a PersistentVolumeClaim or on S3, and
+picks the update strategy and the number of replicas the storage allows. Ingress, Gateway
+API, autoscaling and Prometheus monitoring are optional values.
 
 ### Debian / Ubuntu / Fedora
 
@@ -178,6 +191,8 @@ ports:
 livenessProbe:  { httpGet: { path: /healthz, port: metrics } }
 readinessProbe: { httpGet: { path: /readyz, port: metrics } }
 ```
+
+The [Helm chart](charts/retyc-paste) sets these probes up for you.
 
 - `GET /metrics`: Prometheus metrics, Go runtime and process metrics plus the application ones
   (all prefixed `retyc_paste_`, listed in [`docs/SPEC.md`](docs/SPEC.md#metrics)). No label ever
@@ -334,10 +349,13 @@ make test          # go test -race + bun test
 make lint
 make docker-build  # from-source image (Dockerfile.dev)
 make snapshot      # local goreleaser snapshot
+make chart-lint    # lint the Helm chart, render its ci/ value sets
+make chart-test    # Helm chart unit tests (helm-unittest plugin)
 ```
 
 JS packages (`js/`): `cd js && bun install && bun run check && bun test && bun run build`;
 releases: [docs/releasing-js-packages.md](docs/releasing-js-packages.md).
+Helm chart (`charts/retyc-paste`): releases in [docs/releasing-helm-chart.md](docs/releasing-helm-chart.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
