@@ -52,7 +52,7 @@ tests:
       - template: configmap.yaml
         hasDocuments: { count: 0 }
       - template: deployment.yaml
-        notExists: { path: spec.template.spec.containers[0].envFrom }
+        notExists: { path: 'spec.template.spec.containers[0].envFrom' }
 
   - it: derives the public URL from the Ingress
     set:
@@ -124,8 +124,8 @@ tests:
       - template: deployment.yaml
         equal: { path: spec.template.spec.securityContext.runAsNonRoot, value: true }
       - template: deployment.yaml
-        equal: { path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem, value: true }
+        equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
       - template: deployment.yaml
-        equal: { path: spec.template.spec.containers[0].securityContext.capabilities.drop, value: [ALL] }
+        equal: { path: 'spec.template.spec.containers[0].securityContext.capabilities.drop', value: [ALL] }
       - template: deployment.yaml
         equal: { path: spec.template.spec.automountServiceAccountToken, value: false }

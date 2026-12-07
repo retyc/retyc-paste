@@ -282,6 +282,7 @@ jobs:
           helm plugin install https://github.com/helm-unittest/helm-unittest.git --version v1.3.0 --verify=false
           make chart-test
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        id: kind
       - name: Install and test
         run: |
           for values in "$CHART"/ci/*-values.yaml; do
@@ -301,7 +302,7 @@ jobs:
             echo "::endgroup::"
           done
       - name: Cluster state
-        if: failure()
+        if: failure() && steps.kind.outcome == 'success'
         run: |
           kubectl get all,pvc,events --all-namespaces
           kubectl describe pods --all-namespaces --selector app.kubernetes.io/name=retyc-paste
