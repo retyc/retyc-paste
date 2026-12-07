@@ -107,7 +107,7 @@ tests:
       - template: pvc.yaml
         hasDocuments: { count: 0 }
       - template: deployment.yaml
-        equal: { path: spec.template.spec.volumes[0].emptyDir, value: {} }
+        equal: { path: 'spec.template.spec.volumes[0].emptyDir', value: {} }
       - template: deployment.yaml
         equal: { path: spec.strategy.type, value: Recreate }
 
@@ -137,7 +137,7 @@ tests:
       - template: deployment.yaml
         notExists: { path: spec.template.spec.volumes }
       - template: deployment.yaml
-        notExists: { path: spec.template.spec.containers[0].volumeMounts }
+        notExists: { path: 'spec.template.spec.containers[0].volumeMounts' }
       - template: deployment.yaml
         contains:
           path: spec.template.spec.containers[0].env
@@ -146,7 +146,7 @@ tests:
             valueFrom:
               secretKeyRef: { name: RELEASE-NAME-retyc-paste-s3, key: secret-key }
       - template: secret.yaml
-        equal: { path: stringData.secret-key, value: secret }
+        equal: { path: 'stringData["secret-key"]', value: secret }
 
   - it: leaves the S3 replica count to the autoscaler
     set:
