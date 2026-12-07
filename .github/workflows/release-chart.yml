@@ -1,0 +1,80 @@
+name: Release chart
+
+# Publishes the Helm chart of charts/retyc-paste as an OCI artifact,
+# oci://ghcr.io/retyc/charts/retyc-paste, signed with cosign (keyless, GitHub
+# OIDC) like the container image. Tag `chart/vX.Y.Z` after setting that version
+# in charts/retyc-paste/Chart.yaml: the chart is versioned independently of the
+# application (`vX.Y.Z` tags) and of the JS packages (`js/vX.Y.Z`).
+on:
+  push:
+    tags: ["chart/v*"]
+
+concurrency:
+  group: release-chart-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signature
+    env:
+      CHART: charts/retyc-paste
+      REPOSITORY: ghcr.io/retyc/charts/retyc-paste
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::tag a commit of master"; exit 1; }
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+      - name: Check the chart version matches the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          want="${TAG#chart/v}"
+          got=$(helm show chart "$CHART" | awk '/^version:/ { print $2 }')
+          [ "$got" = "$want" ] || { echo "::error::Chart.yaml is $got, tag is $want"; exit 1; }
+          echo "version=$got" >> "$GITHUB_OUTPUT"
+      - name: Lint
+        run: make chart-lint
+      - name: Package
+        run: helm package "$CHART" --destination dist-chart
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # One login for helm, oras and cosign: they all read the Docker credentials.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        # A version already in the registry is never overwritten, so a failed run can be re-run.
+        run: |
+          if oras manifest fetch "${REPOSITORY}:${VERSION}" > /dev/null 2>&1; then
+            echo "${REPOSITORY}:${VERSION} already published, skipped"
+          else
+            helm push "dist-chart/retyc-paste-${VERSION}.tgz" "oci://${REPOSITORY%/*}"
+          fi
+      - name: Sign
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cosign sign --yes "${REPOSITORY}@$(oras resolve "${REPOSITORY}:${VERSION}")"
+      # Ownership metadata read by Artifact Hub from the `artifacthub.io` tag.
+      - name: Artifact Hub repository metadata
+        working-directory: charts
+        run: |
+          oras push "${REPOSITORY}:artifacthub.io" \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
