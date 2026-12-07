@@ -90,12 +90,13 @@ The image is distroless and has no shell, so there is no built-in `HEALTHCHECK`:
 ### Kubernetes (Helm)
 
 ```sh
-helm install retyc-paste oci://ghcr.io/retyc/charts/retyc-paste \
+helm repo add retyc-paste https://retyc.github.io/retyc-paste
+helm install retyc-paste retyc-paste/retyc-paste \
   --namespace retyc-paste --create-namespace \
   --set publicUrl=https://paste.example.com
 ```
 
-The [Helm chart](charts/retyc-paste) stores pastes on a PersistentVolumeClaim or on S3, and
+Also published as `oci://ghcr.io/retyc/charts/retyc-paste`. The [Helm chart](charts/retyc-paste) stores pastes on a PersistentVolumeClaim or on S3, and
 picks the update strategy and the number of replicas the storage allows. Ingress, Gateway
 API, autoscaling and Prometheus monitoring are optional values.
 
