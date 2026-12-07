@@ -1,0 +1,211 @@
+suite: storage, replicas and update strategy
+templates:
+  - deployment.yaml
+  - pvc.yaml
+  - configmap.yaml
+  - secret.yaml
+tests:
+  - it: defaults to one replica on a ReadWriteOnce claim, recreated on update
+    asserts:
+      - template: deployment.yaml
+        equal: { path: spec.strategy.type, value: Recreate }
+      - template: deployment.yaml
+        equal: { path: spec.replicas, value: 1 }
+      - template: deployment.yaml
+        equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: RELEASE-NAME-retyc-paste
+      - template: pvc.yaml
+        equal: { path: spec.accessModes, value: [ReadWriteOnce] }
+      - template: pvc.yaml
+        notExists: { path: spec.storageClassName }
+      - template: pvc.yaml
+        notExists: { path: metadata.annotations }
+
+  - it: refuses several replicas on a ReadWriteOnce claim
+    set:
+      replicaCount: 2
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: several replicas need storage shared by every pod
+
+  - it: refuses autoscaling on a ReadWriteOnce claim
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: several replicas need storage shared by every pod
+
+  - it: refuses several replicas on a ReadWriteOncePod claim
+    set:
+      replicaCount: 2
+      storage.persistence.accessModes: [ReadWriteOncePod]
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: several replicas need storage shared by every pod
+
+  - it: refuses several replicas on an emptyDir, even declared ReadWriteMany
+    set:
+      replicaCount: 2
+      storage.persistence.enabled: false
+      storage.persistence.accessModes: [ReadWriteMany]
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: several replicas need storage shared by every pod
+
+  - it: rolls several replicas over a ReadWriteMany claim
+    set:
+      replicaCount: 3
+      storage.persistence.accessModes: [ReadWriteMany]
+      storage.persistence.storageClass: nfs-client
+    asserts:
+      - template: deployment.yaml
+        equal: { path: spec.strategy.type, value: RollingUpdate }
+      - template: deployment.yaml
+        equal: { path: spec.replicas, value: 3 }
+      - template: pvc.yaml
+        equal: { path: spec.accessModes, value: [ReadWriteMany] }
+      - template: pvc.yaml
+        equal: { path: spec.storageClassName, value: nfs-client }
+
+  - it: follows the access modes declared for an existing claim
+    set:
+      replicaCount: 2
+      storage.persistence.existingClaim: shared-pastes
+      storage.persistence.accessModes: [ReadWriteMany]
+    asserts:
+      - template: pvc.yaml
+        hasDocuments: { count: 0 }
+      - template: deployment.yaml
+        equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: shared-pastes
+      - template: deployment.yaml
+        equal: { path: spec.strategy.type, value: RollingUpdate }
+
+  - it: keeps an explicit update strategy
+    set:
+      updateStrategy:
+        type: RollingUpdate
+        rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+    asserts:
+      - template: deployment.yaml
+        equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+
+  - it: uses an emptyDir without persistence
+    set:
+      storage.persistence.enabled: false
+    asserts:
+      - template: pvc.yaml
+        hasDocuments: { count: 0 }
+      - template: deployment.yaml
+        equal: { path: spec.template.spec.volumes[0].emptyDir, value: {} }
+      - template: deployment.yaml
+        equal: { path: spec.strategy.type, value: Recreate }
+
+  - it: requests no StorageClass with "-" and keeps the claim with retain
+    set:
+      storage.persistence.storageClass: "-"
+      storage.persistence.retain: true
+    asserts:
+      - template: pvc.yaml
+        equal: { path: spec.storageClassName, value: "" }
+      - template: pvc.yaml
+        equal: { path: 'metadata.annotations["helm.sh/resource-policy"]', value: keep }
+
+  - it: runs several replicas on S3, without any volume
+    set:
+      replicaCount: 3
+      storage.type: s3
+      storage.s3.endpoint: https://s3.example.com
+      storage.s3.bucket: pastes
+      storage.s3.accessKey: AKIA
+      storage.s3.secretKey: secret
+    asserts:
+      - template: pvc.yaml
+        hasDocuments: { count: 0 }
+      - template: deployment.yaml
+        equal: { path: spec.strategy.type, value: RollingUpdate }
+      - template: deployment.yaml
+        notExists: { path: spec.template.spec.volumes }
+      - template: deployment.yaml
+        notExists: { path: spec.template.spec.containers[0].volumeMounts }
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RETYC_PASTE_S3_SECRET_KEY
+            valueFrom:
+              secretKeyRef: { name: RELEASE-NAME-retyc-paste-s3, key: secret-key }
+      - template: secret.yaml
+        equal: { path: stringData.secret-key, value: secret }
+
+  - it: leaves the S3 replica count to the autoscaler
+    set:
+      autoscaling.enabled: true
+      storage.type: s3
+      storage.s3.endpoint: https://s3.example.com
+      storage.s3.bucket: pastes
+    asserts:
+      - template: deployment.yaml
+        notExists: { path: spec.replicas }
+
+  - it: uses ambient S3 credentials when no key is given
+    set:
+      storage.type: s3
+      storage.s3.endpoint: https://s3.example.com
+      storage.s3.bucket: pastes
+    asserts:
+      - template: secret.yaml
+        hasDocuments: { count: 0 }
+      - template: deployment.yaml
+        notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: RETYC_PASTE_S3_ACCESS_KEY }
+          any: true
+
+  - it: reads S3 credentials from an existing Secret
+    set:
+      storage.type: s3
+      storage.s3.endpoint: https://s3.example.com
+      storage.s3.bucket: pastes
+      storage.s3.existingSecret: paste-s3
+      storage.s3.existingSecretKeys.secretKey: AWS_SECRET_ACCESS_KEY
+    asserts:
+      - template: secret.yaml
+        hasDocuments: { count: 0 }
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RETYC_PASTE_S3_SECRET_KEY
+            valueFrom:
+              secretKeyRef: { name: paste-s3, key: AWS_SECRET_ACCESS_KEY }
+
+  - it: requires the S3 endpoint and bucket
+    set:
+      storage.type: s3
+      storage.s3.endpoint: https://s3.example.com
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: requires storage.s3.endpoint and storage.s3.bucket
+
+  - it: refuses half of the S3 credentials
+    set:
+      storage.type: s3
+      storage.s3.endpoint: https://s3.example.com
+      storage.s3.bucket: pastes
+      storage.s3.accessKey: AKIA
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: set both storage.s3.accessKey and storage.s3.secretKey
