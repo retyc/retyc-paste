@@ -1,0 +1,11 @@
+# Files of the master working tree left behind when switching branches.
+*.swp
+/.idea
+/.playwright-mcp
+/bin
+/dist
+/data
+/charts
+/web
+/js
+node_modules/

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retyc Paste Helm chart</title>
+  <meta name="description" content="Helm repository of Retyc Paste, a zero-knowledge pastebin: install it on Kubernetes with local or S3 storage.">
+  <link rel="icon" href="https://paste.retyc.com/favicon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --muted: #666; --code: #f3f3f3; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #141414; --fg: #eaeaea; --muted: #999; --code: #222; } }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, sans-serif; }
+    main, footer { max-width: 720px; margin: 0 auto; padding: 48px 16px; }
+    footer { padding-top: 0; color: var(--muted); }
+    h1 { margin-top: 0; }
+    pre { background: var(--code); padding: 12px 16px; border-radius: 6px; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--code); vertical-align: top; }
+    p.muted { color: var(--muted); }
+    a { color: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Retyc Paste Helm chart</h1>
+    <p>Helm repository of <a href="https://github.com/retyc/retyc-paste">Retyc Paste</a>, a zero-knowledge
+      pastebin: end-to-end encrypted in the browser, burn after reading, expiration, REST API and MCP server.
+      See it running at <a href="https://paste.retyc.com">paste.retyc.com</a>.</p>
+
+    <h2>Install</h2>
+    <p>Kubernetes 1.30 or later. Set <code>publicUrl</code> to the origin your instance is served from.</p>
+    <pre><code>helm repo add retyc-paste https://retyc.github.io/retyc-paste
+helm repo update
+helm install retyc-paste retyc-paste/retyc-paste \
+  --namespace retyc-paste --create-namespace \
+  --set publicUrl=https://paste.example.com</code></pre>
+
+    <p>Or from the OCI registry:</p>
+    <pre><code>helm install retyc-paste oci://ghcr.io/retyc/charts/retyc-paste \
+  --namespace retyc-paste --create-namespace \
+  --set publicUrl=https://paste.example.com</code></pre>
+
+    <p>Then check the release and open it from your machine:</p>
+    <pre><code>helm test retyc-paste --namespace retyc-paste
+kubectl --namespace retyc-paste port-forward svc/retyc-paste 8080:80</code></pre>
+
+    <h2>Storage and replicas</h2>
+    <p>Every replica must see the same pastes: the chart picks the update strategy the storage allows, and
+      refuses several replicas on a volume that cannot be shared.</p>
+    <table>
+      <thead>
+        <tr><th>Storage</th><th>Replicas</th><th>Updates</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Volume, <code>ReadWriteOnce</code> (default)</td><td>1</td><td>Recreate</td></tr>
+        <tr><td>Volume, <code>ReadWriteMany</code></td><td>1 or more</td><td>Rolling</td></tr>
+        <tr><td>S3-compatible bucket</td><td>1 or more</td><td>Rolling</td></tr>
+      </tbody>
+    </table>
+    <pre><code># Several replicas on S3
+helm install retyc-paste retyc-paste/retyc-paste \
+  --namespace retyc-paste --create-namespace \
+  --set publicUrl=https://paste.example.com \
+  --set replicaCount=2 \
+  --set storage.type=s3 \
+  --set storage.s3.endpoint=https://s3.example.com \
+  --set storage.s3.bucket=pastes \
+  --set storage.s3.existingSecret=paste-s3</code></pre>
+
+    <p>Values and configuration (Ingress, Gateway API, autoscaling, monitoring):
+      <a href="https://github.com/retyc/retyc-paste/tree/master/charts/retyc-paste">chart README</a>.
+      Also on <a href="https://artifacthub.io/packages/helm/retyc-paste/retyc-paste">Artifact Hub</a>.
+      Repository index: <a href="index.yaml">index.yaml</a>.</p>
+  </main>
+  <footer>
+    Powered by <a href="https://retyc.com/">Retyc</a> technologies.
+  </footer>
+</body>
+</html>
