@@ -1,0 +1,11 @@
+# Artifact Hub repository metadata (https://artifacthub.io/docs/topics/repositories/).
+# Artifact Hub reads it from the `artifacthub.io` tag of the OCI repository
+# (ghcr.io/retyc/charts/retyc-paste:artifacthub.io), pushed by
+# .github/workflows/release-chart.yml. See docs/releasing-helm-chart.md.
+#
+# Once the repository is added on Artifact Hub, set its ID here to get the
+# "Verified publisher" badge:
+# repositoryID: 00000000-0000-0000-0000-000000000000
+owners:
+  - name: Retyc
+    email: contact@retyc.com

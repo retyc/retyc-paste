@@ -1,0 +1,131 @@
+suite: configuration and exposure
+templates:
+  - deployment.yaml
+  - configmap.yaml
+  - secret.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - ingress.yaml
+tests:
+  - it: turns config keys into environment variables the application can parse
+    set:
+      config:
+        max_size: 1048576
+        rate_read_burst: 30
+        allow_never: true
+        expirations: [5m, 1h, 1d]
+        trusted_proxies: [10.0.0.0/8, 192.168.0.0/16]
+        rate_create: 10/m
+    asserts:
+      - template: configmap.yaml
+        equal:
+          path: data
+          value:
+            RETYC_PASTE_ALLOW_NEVER: "true"
+            RETYC_PASTE_EXPIRATIONS: 5m,1h,1d
+            RETYC_PASTE_LOG_FORMAT: json
+            RETYC_PASTE_MAX_SIZE: "1048576"
+            RETYC_PASTE_RATE_CREATE: 10/m
+            RETYC_PASTE_RATE_READ_BURST: "30"
+            RETYC_PASTE_TRUSTED_PROXIES: 10.0.0.0/8,192.168.0.0/16
+
+  - it: refuses config keys owned by the chart
+    set:
+      config.s3_secret_key: oops
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: config.s3_secret_key is managed by the chart
+
+  - it: refuses config keys that are not snake_case
+    set:
+      config.maxSize: 1MiB
+    asserts:
+      - template: deployment.yaml
+        failedTemplate:
+          errorPattern: config.maxSize must be a snake_case configuration key
+
+  - it: runs without any config
+    set:
+      config: null
+    asserts:
+      - template: configmap.yaml
+        hasDocuments: { count: 0 }
+      - template: deployment.yaml
+        notExists: { path: 'spec.template.spec.containers[0].envFrom' }
+
+  - it: derives the public URL from the Ingress
+    set:
+      ingress.enabled: true
+      ingress.tls: [{ secretName: paste-tls, hosts: [paste.example.com] }]
+    asserts:
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: RETYC_PASTE_PUBLIC_URL, value: https://paste.example.com }
+
+  - it: prefers the explicit public URL
+    set:
+      publicUrl: https://p.example.org/
+      ingress.enabled: true
+    asserts:
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: RETYC_PASTE_PUBLIC_URL, value: https://p.example.org }
+
+  - it: never routes the private port through the public Service or the Ingress
+    set:
+      ingress.enabled: true
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - template: service.yaml
+        documentIndex: 0
+        equal:
+          path: spec.ports
+          value: [{ name: http, port: 80, targetPort: http, protocol: TCP }]
+      - template: service.yaml
+        documentIndex: 1
+        equal: { path: spec.type, value: ClusterIP }
+      - template: ingress.yaml
+        equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value: { name: RELEASE-NAME-retyc-paste, port: { name: http } }
+      - template: servicemonitor.yaml
+        equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: metrics
+
+  - it: mounts the head HTML and points the application at it
+    set:
+      headHtml: '<script defer src="https://example.com/a.js"></script>'
+    asserts:
+      - template: configmap.yaml
+        documentIndex: 1
+        equal:
+          path: data["head.html"]
+          value: '<script defer src="https://example.com/a.js"></script>'
+      - template: deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: RETYC_PASTE_HEAD_HTML_FILE, value: /etc/retyc-paste/head.html }
+
+  - it: pins the image by digest when given
+    set:
+      image.digest: sha256:7847ad2b3d2a540cfb889b3e714af303e8cde8c1e90d09303425b88dfb12c1db
+    asserts:
+      - template: deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/retyc/retyc-paste@sha256:7847ad2b3d2a540cfb889b3e714af303e8cde8c1e90d09303425b88dfb12c1db
+
+  - it: keeps the pod compatible with the restricted Pod Security Standard
+    asserts:
+      - template: deployment.yaml
+        equal: { path: spec.template.spec.securityContext.runAsNonRoot, value: true }
+      - template: deployment.yaml
+        equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+      - template: deployment.yaml
+        equal: { path: 'spec.template.spec.containers[0].securityContext.capabilities.drop', value: [ALL] }
+      - template: deployment.yaml
+        equal: { path: spec.template.spec.automountServiceAccountToken, value: false }

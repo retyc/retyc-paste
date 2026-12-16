@@ -1,0 +1,18 @@
+# Local storage shared through a ReadWriteMany claim, exposed with the Gateway API.
+publicUrl: https://paste.example.com
+replicaCount: 3
+storage:
+  persistence:
+    storageClass: nfs-client
+    accessModes: [ReadWriteMany]
+    size: 5Gi
+    retain: true
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+  hostnames: [paste.example.com]
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
