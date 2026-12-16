@@ -92,6 +92,23 @@ async function css(): Promise<{ url: string; fonts: Record<string, string> }> {
   return { url: await emit("app", "css", text), fonts };
 }
 
+/**
+ * Colour presets (src/themes/<name>.css, only CSS custom properties) emitted as hashed assets.
+ * dist/themes.json maps each selectable theme to its stylesheet URL ("" for the built-in look):
+ * the server reads it to validate `theme` and to link the chosen preset.
+ */
+async function themes(): Promise<Record<string, string>> {
+  const out: Record<string, string> = { retyc: "" };
+  for (const f of (await readdir(join(src, "themes"))).sort()) {
+    if (!f.endsWith(".css")) continue;
+    const name = f.slice(0, -4);
+    if (name === "retyc") throw new Error("themes/retyc.css: the default theme has no stylesheet");
+    const text = (await Bun.file(join(src, "themes", f)).text()).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ").trim();
+    out[name] = await emit(`theme-${name}`, "css", text);
+  }
+  return out;
+}
+
 // ---------- Templates ----------
 interface IconSet {
   width?: number;
@@ -115,6 +132,7 @@ interface Page {
   out: string;
   /** Public path, for the canonical URL and the sitemap; unset for pages that are not indexed. */
   path?: string;
+  /** Page title without the site name, which the build appends. */
   title: string;
   description: string;
   robots?: string;
@@ -123,6 +141,11 @@ interface Page {
 }
 /** Replaced by the server with its public origin (internal/server/static.go). */
 const ORIGIN = "%%ORIGIN%%";
+/** Site name (config site_name), replaced by the server: HTML-escaped in HTML, as a JSON string body in JSON. */
+const NAME = "%%SITE_NAME%%";
+const NAME_JSON = "%%SITE_NAME_JSON%%";
+/** Name the page length limits are checked against. */
+const DEFAULT_NAME = "retyc-paste";
 
 const RETYC = {
   "@type": "Organization",
@@ -131,11 +154,11 @@ const RETYC = {
   url: "https://retyc.com/",
   logo: { "@type": "ImageObject", url: `${ORIGIN}/icon-512.png`, width: 512, height: 512 },
 };
-const SITE = { "@type": "WebSite", "@id": `${ORIGIN}/#website`, name: "retyc-paste", url: `${ORIGIN}/`, publisher: { "@id": RETYC["@id"] } };
+const SITE = { "@type": "WebSite", "@id": `${ORIGIN}/#website`, name: NAME_JSON, url: `${ORIGIN}/`, publisher: { "@id": RETYC["@id"] } };
 const breadcrumb = (name: string, path: string) => ({
   "@type": "BreadcrumbList",
   itemListElement: [
-    { "@type": "ListItem", position: 1, name: "retyc-paste", item: `${ORIGIN}/` },
+    { "@type": "ListItem", position: 1, name: NAME_JSON, item: `${ORIGIN}/` },
     { "@type": "ListItem", position: 2, name, item: `${ORIGIN}${path}` },
   ],
 });
@@ -166,7 +189,7 @@ const pages: Page[] = [
     src: "index",
     out: "index.html",
     path: "/",
-    title: "Encrypted text sharing for humans and AI — retyc-paste",
+    title: "Encrypted text sharing for humans and AI",
     description:
       "Zero-knowledge encrypted pastebin: share code, logs and notes securely, burn after reading. A PrivateBin alternative with MCP for AI assistants.",
     jsonld: () => [
@@ -174,7 +197,7 @@ const pages: Page[] = [
       {
         "@type": "WebApplication",
         "@id": `${ORIGIN}/#app`,
-        name: "retyc-paste",
+        name: NAME_JSON,
         url: `${ORIGIN}/`,
         description:
           "Zero-knowledge encrypted pastebin: text is encrypted in the browser and the key never reaches the server. Burn after reading, expiry, password, REST API and an MCP server for AI assistants.",
@@ -196,11 +219,11 @@ const pages: Page[] = [
     src: "about",
     out: "about.html",
     path: "/about",
-    title: "How zero-knowledge encryption works — retyc-paste",
+    title: "How zero-knowledge encryption works",
     description:
-      "How retyc-paste encrypts your text in the browser with AES-256-GCM so the server never sees it, its limits, an FAQ and how to self-host it.",
+      `How ${NAME} encrypts your text in the browser with AES-256-GCM so the server never sees it, its limits, an FAQ and how to self-host it.`,
     jsonld: (content) => [
-      { "@type": "AboutPage", "@id": `${ORIGIN}/about`, url: `${ORIGIN}/about`, name: "About retyc-paste", isPartOf: SITE, publisher: RETYC },
+      { "@type": "AboutPage", "@id": `${ORIGIN}/about`, url: `${ORIGIN}/about`, name: `About ${NAME_JSON}`, isPartOf: SITE, publisher: RETYC },
       breadcrumb("About", "/about"),
       faq(content),
     ],
@@ -209,15 +232,15 @@ const pages: Page[] = [
     src: "docs",
     out: "docs.html",
     path: "/docs",
-    title: "MCP for AI assistants, curl and API docs — retyc-paste",
+    title: "MCP for AI assistants, curl and API docs",
     description:
-      "Connect Claude, ChatGPT, Cursor or VS Code to the retyc-paste MCP server, share text with one curl command, or use the REST API and encrypted CLI.",
+      `Connect Claude, ChatGPT, Cursor or VS Code to the ${NAME} MCP server, share text with one curl command, or use the REST API and encrypted CLI.`,
     jsonld: () => [
       {
         "@type": "TechArticle",
         "@id": `${ORIGIN}/docs`,
         url: `${ORIGIN}/docs`,
-        headline: "retyc-paste documentation: MCP for AI assistants, curl and REST API",
+        headline: `${NAME_JSON} documentation: MCP for AI assistants, curl and REST API`,
         description:
           "Connect AI assistants to the retyc-paste MCP server, share text with curl, and use the REST API, the end-to-end encrypted CLI and the local MCP server.",
         inLanguage: "en",
@@ -232,20 +255,22 @@ const pages: Page[] = [
   {
     src: "paste",
     out: "paste.html",
-    title: "Encrypted paste — retyc-paste",
+    title: "Encrypted paste",
     robots: "noindex, nofollow, noarchive",
     description: "Someone shared an encrypted paste with you. It is decrypted in your browser: the key in the link never reaches the server.",
   },
   {
     src: "404",
     out: "404.html",
-    title: "Page not found — retyc-paste",
-    description: "This page does not exist. retyc-paste is a zero-knowledge encrypted pastebin for humans and AI assistants.",
+    title: "Page not found",
+    description: `This page does not exist. ${NAME} is a zero-knowledge encrypted pastebin for humans and AI assistants.`,
   },
 ];
 for (const p of pages) {
-  if (p.title.length > 60 || !p.title.endsWith(" — retyc-paste")) throw new Error(`${p.out}: title must be ≤ 60 chars, brand last`);
-  if (p.description.length > 155) throw new Error(`${p.out}: description is ${p.description.length} chars (max 155)`);
+  const title = `${p.title} — ${DEFAULT_NAME}`;
+  if (title.length > 60) throw new Error(`${p.out}: title must be ≤ 60 chars with the brand last`);
+  const desc = p.description.replaceAll(NAME, DEFAULT_NAME);
+  if (desc.length > 155) throw new Error(`${p.out}: description is ${desc.length} chars (max 155)`);
 }
 
 async function renderPages(urls: { css: string; app: string; theme: string; mdWorker: string; fonts: Record<string, string> }) {
@@ -271,7 +296,7 @@ async function renderPages(urls: { css: string; app: string; theme: string; mdWo
       ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": p.jsonld(content) }).replace(/</g, "\\u003c")}</script>`
       : "";
     html = expand(html)
-      .replaceAll("{{title}}", esc(p.title))
+      .replaceAll("{{title}}", `${esc(p.title)} — ${NAME}`)
       .replaceAll("{{description}}", esc(p.description))
       .replaceAll("{{robots}}", p.robots ?? (p.path ? "index, follow" : "noindex, nofollow"))
       .replace("{{canonical}}", p.path ? `<link rel="canonical" href="${ORIGIN}${p.path}">` : "")
@@ -288,12 +313,19 @@ async function renderPages(urls: { css: string; app: string; theme: string; mdWo
   }
 }
 
+/** Pages a deployment can hide (config ui_hide), by public path: their sitemap entry is wrapped in markers. */
+const HIDABLE: Record<string, string> = { "/about": "about", "/docs": "docs" };
+
 /** sitemap.xml with the indexed pages; the server drops it when PUBLIC_URL is unset. */
 async function sitemap() {
   const lastmod = new Date().toISOString().slice(0, 10);
   const urls = pages
     .filter((p) => p.path)
-    .map((p) => `  <url><loc>${ORIGIN}${p.path}</loc><lastmod>${lastmod}</lastmod></url>`)
+    .map((p) => {
+      const url = `<url><loc>${ORIGIN}${p.path}</loc><lastmod>${lastmod}</lastmod></url>`;
+      const ui = HIDABLE[p.path!];
+      return `  ${ui ? `<!--ui:${ui}-->${url}<!--/ui:${ui}-->` : url}`;
+    })
     .join("\n");
   await Bun.write(
     join(dist, "sitemap.xml"),
@@ -330,6 +362,7 @@ const [app, theme, mdWorker, style] = await Promise.all([
 ]);
 await renderPages({ css: style.url, app, theme, mdWorker, fonts: style.fonts });
 await cp(join(src, "static"), dist, { recursive: true });
+await Bun.write(join(dist, "themes.json"), JSON.stringify(await themes(), null, 2) + "\n");
 await sitemap();
 const n = await precompress();
 

@@ -2,7 +2,7 @@
 <dialog id="ai-dialog" x-ref="dialog" class="ai-dialog" aria-labelledby="ai-dialog-title" @click="backdrop">
   <div class="ai-dialog-body">
     <header class="ai-dialog-header">
-      <h2 id="ai-dialog-title">{{i bot size-5 text-primary }} Use retyc-paste with your AI</h2>
+      <h2 id="ai-dialog-title">{{i bot size-5 text-primary }} Use %%SITE_NAME%% with your AI</h2>
       <button type="button" class="ai-dialog-close" @click="close" aria-label="Close">{{i x size-5 }}</button>
     </header>
 
@@ -31,7 +31,7 @@
           <ol>
             <li>Go to <strong>Customize → Connectors</strong>, click <strong>+ Add</strong>, then <strong>Add custom connector</strong>.</li>
             <li>Paste the URL, choose <strong>No sign in</strong>, click <strong>Add</strong>.</li>
-            <li>In a chat, open <strong>+ → Connectors</strong> and turn retyc-paste on.</li>
+            <li>In a chat, open <strong>+ → Connectors</strong> and turn %%SITE_NAME%% on.</li>
           </ol>
           <p class="ai-note">Works on claude.ai and Claude Desktop.</p>
         </div>
@@ -75,7 +75,7 @@
     </ol>
 
     <footer class="ai-dialog-footer">
-      <p>The server sees the text briefly while encrypting it. <a href="/docs#advanced" @click="close">Need end-to-end encryption?</a></p>
+      <p>The server sees the text briefly while encrypting it.<!--ui:docs--> <a href="/docs#advanced" @click="close">Need end-to-end encryption?</a><!--/ui:docs--></p>
     </footer>
   </div>
 </dialog>

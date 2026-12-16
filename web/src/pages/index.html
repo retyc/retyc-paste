@@ -91,16 +91,16 @@
         </div>
       </div>
 
-      <p class="mt-5 text-center text-sm">
-        <a href="/docs#ai" data-open-ai aria-haspopup="dialog" class="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-primary">{{i bot size-4 }} Use it from your AI assistant {{i arrow-right size-3.5 }}</a>
-      </p>
+      <!--ui:ai--><p class="mt-5 text-center text-sm">
+        <a <!--ui:docs-->href="/docs#ai"<!--/ui:docs--><!--ui:!docs-->href="#use-with-ai"<!--/ui:!docs--> data-open-ai aria-haspopup="dialog" class="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-primary">{{i bot size-4 }} Use it from your AI assistant {{i arrow-right size-3.5 }}</a>
+      </p><!--/ui:ai-->
 
       <section class="mt-12 border-t border-default pt-8" aria-labelledby="why-title">
-        <h2 id="why-title" class="text-center text-lg font-bold text-highlighted">Why retyc-paste</h2>
+        <h2 id="why-title" class="text-center text-lg font-bold text-highlighted">Why %%SITE_NAME%%</h2>
         <ul class="mt-5 grid gap-4 text-sm text-muted sm:grid-cols-3">
           <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i shield-check size-4 text-primary }} Zero-knowledge</strong>Share code, logs and notes securely: text is encrypted in your browser and the key never reaches the server.</li>
           <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i flame size-4 text-primary }} Burn after reading</strong>Pick an expiry, add a password or make the paste readable only once. No account, no tracking.</li>
-          <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i bot size-4 text-primary }} MCP for AI assistants</strong>Let Claude, ChatGPT, Cursor or VS Code create share links, or use one <code class="font-mono text-xs">curl</code> command. An open-source PrivateBin alternative.</li>
+          <!--ui:ai--><li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i bot size-4 text-primary }} MCP for AI assistants</strong>Let Claude, ChatGPT, Cursor or VS Code create share links, or use one <code class="font-mono text-xs">curl</code> command. An open-source PrivateBin alternative.</li><!--/ui:ai-->
         </ul>
       </section>
     </section>

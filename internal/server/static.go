@@ -5,14 +5,25 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"html"
+	"io"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"net/http"
+	"os"
 	"path"
+	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/retyc/retyc-paste/internal/config"
+	"github.com/retyc/retyc-paste/internal/palette"
 	"github.com/retyc/retyc-paste/internal/store"
 )
 
@@ -31,6 +42,60 @@ const originPlaceholder = "%%ORIGIN%%"
 // is shown (footer). loadStatic replaces it in root HTML pages.
 const versionPlaceholder = "%%VERSION%%"
 
+// Placeholders written by the frontend build for the branding options
+// (docs/SPEC.md section 8). withBranding replaces them in one pass over each
+// root page, so an operator value is never expanded a second time.
+const (
+	siteNamePlaceholder      = "%%SITE_NAME%%"      // HTML-escaped name
+	siteNameJSONPlaceholder  = "%%SITE_NAME_JSON%%" // body of a JSON string (JSON-LD, web manifest)
+	siteBrandPlaceholder     = "%%SITE_BRAND%%"     // header brand markup
+	logoSrcPlaceholder       = "%%LOGO_SRC%%"       // header logo URL
+	footerTextPlaceholder    = "%%FOOTER_TEXT%%"
+	footerLinkPlaceholder    = "%%FOOTER_LINK%%"
+	colorSchemePlaceholder   = "%%COLOR_SCHEME%%"
+	uiHidePlaceholder        = "%%UI_HIDE%%"
+	themeLinksPlaceholder    = "%%THEME_LINKS%%"
+	themeColorPlaceholder    = "%%THEME_COLOR%%"    // content of <meta name="theme-color">
+	iconLinksPlaceholder     = "%%ICON_LINKS%%"     // <link rel="icon"> and apple-touch-icon tags
+	manifestIconsPlaceholder = "%%MANIFEST_ICONS%%" // items of the "icons" array of the web manifest
+)
+
+// defaultThemeColor is the theme-color of the stock look (the dark header colour).
+const defaultThemeColor = "#131a36"
+
+// bandBgVar finds the dark header colour a theme preset sets: it is the browser theme colour.
+var bandBgVar = regexp.MustCompile(`--band-bg:\s*(#[0-9a-fA-F]{6})\b`)
+
+// defaultBrand is the two-tone header text of the stock site name.
+const defaultBrand = `retyc<span class="text-primary">-paste</span>`
+
+const (
+	// themesFile is written by the frontend build: theme name to stylesheet URL.
+	themesFile = "themes.json"
+	// maxBrandingFile bounds each file of branding_dir.
+	maxBrandingFile = config.MaxLogoFile
+)
+
+// brandingFiles are the root files branding_dir may replace.
+var brandingFiles = []string{
+	"logo.png", "logo.svg", "favicon.svg", "favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "og.png",
+}
+
+// uiBlocks match the <!--ui:name-->...<!--/ui:name--> regions of the pages, one per ui_hide value
+// (and its negation <!--ui:!name-->, kept only while name is not hidden).
+var (
+	uiBlocks = func() map[string]*regexp.Regexp {
+		m := make(map[string]*regexp.Regexp)
+		for _, f := range config.UIFeatures {
+			for _, n := range []string{f, "!" + f} {
+				m[n] = regexp.MustCompile(`(?s)<!--ui:` + regexp.QuoteMeta(n) + `-->.*?<!--/ui:` + regexp.QuoteMeta(n) + `-->`)
+			}
+		}
+		return m
+	}()
+	uiMarker = regexp.MustCompile(`<!--/?ui:!?[a-z_]+-->`)
+)
+
 // extraTypes covers extensions missing from some mime tables.
 var extraTypes = map[string]string{
 	".ico":         "image/x-icon",
@@ -39,14 +104,22 @@ var extraTypes = map[string]string{
 	".txt":         "text/plain; charset=utf-8",
 }
 
-// fallbackHTML is served when the frontend has not been built.
-const fallbackHTML = `<!doctype html>
+// fallbackPage is served when the frontend has not been built.
+func fallbackPage(cfg *config.Config) []byte {
+	name := html.EscapeString(cfg.SiteName)
+	var b strings.Builder
+	b.WriteString(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>retyc-paste</title></head>
-<body><h1>retyc-paste</h1>
+<title>` + name + `</title></head>
+<body><h1>` + name + `</h1>
 <p>The web frontend is not built. The REST API is available under <code>/api/v1</code>.</p>
-<p>Powered by <a href="https://retyc.com/">Retyc</a>.</p></body></html>
-`
+`)
+	if cfg.FooterLinkText != "" && cfg.FooterLinkURL != "" {
+		b.WriteString(`<p>Powered by <a href="` + html.EscapeString(cfg.FooterLinkURL) + `">` + html.EscapeString(cfg.FooterLinkText) + `</a>.</p>`)
+	}
+	b.WriteString("</body></html>\n")
+	return []byte(b.String())
+}
 
 // variant is one encoding of a file.
 type variant struct {
@@ -63,7 +136,25 @@ type asset struct {
 
 // static is an in-memory copy of the built frontend with precompressed siblings.
 type static struct {
-	files map[string]*asset
+	files  map[string]*asset
+	themes map[string]string // theme name to stylesheet URL ("" for the built-in look)
+
+	branded map[string]bool // root files supplied by branding_dir
+}
+
+// staticOptions are the startup-time rewrites applied to the built frontend.
+type staticOptions struct {
+	// Origin (for example "https://paste.example.com", or "" when the public
+	// URL is not configured) replaces the origin placeholder in root text
+	// files; see withOrigin.
+	Origin string
+	// Version replaces the version placeholder in root HTML pages; see withVersion.
+	Version string
+	// Head, when not empty, is inserted before </head> in every root HTML page.
+	Head string
+	// Config holds the branding, theme and UI options.
+	Config *config.Config
+	Log    *slog.Logger
 }
 
 func newVariant(data []byte, suffix string) variant {
@@ -71,14 +162,20 @@ func newVariant(data []byte, suffix string) variant {
 	return variant{data: data, etag: `"` + hex.EncodeToString(sum[:12]) + suffix + `"`}
 }
 
-// loadStatic loads the built frontend into memory. origin (for example
-// "https://paste.example.com", or "" when the public URL is not configured)
-// replaces the origin placeholder in root text files; see withOrigin. version
-// replaces the version placeholder in root HTML pages; see withVersion. head,
-// when not empty, is inserted before </head> in every root HTML page.
-func loadStatic(fsys fs.FS, origin, version, head string) (*static, error) {
-	st := &static{files: make(map[string]*asset)}
+// loadStatic loads the built frontend into memory and applies the startup
+// rewrites of o. An unknown theme or an unusable branding file is an error.
+func loadStatic(fsys fs.FS, o staticOptions) (*static, error) {
+	if o.Config == nil {
+		o.Config = config.Default()
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	st := &static{files: make(map[string]*asset), branded: make(map[string]bool), themes: map[string]string{config.DefaultTheme: ""}}
 	if fsys == nil {
+		if o.Config.Theme != config.DefaultTheme {
+			return nil, st.unknownTheme(o.Config.Theme)
+		}
 		return st, nil
 	}
 	compressed := make(map[string][]byte)
@@ -125,16 +222,350 @@ func loadStatic(fsys fs.FS, origin, version, head string) (*static, error) {
 			a.gz = &v
 		}
 	}
-	if err := st.withOrigin(origin); err != nil {
+	if err := st.loadThemes(); err != nil {
 		return nil, err
 	}
-	if err := st.withVersion(version); err != nil {
+	if err := st.withBrandingDir(o.Config.BrandingDir, o.Log); err != nil {
 		return nil, err
 	}
-	if err := st.withHead(head); err != nil {
+	if err := st.withLogoFile(o.Config.Logo, o.Log); err != nil {
+		return nil, err
+	}
+	themeLinks, themeColor, err := st.styleLinks(o.Config)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.withOrigin(o.Origin); err != nil {
+		return nil, err
+	}
+	if err := st.withVersion(o.Version); err != nil {
+		return nil, err
+	}
+	if err := st.withBranding(o.Config, themeLinks, themeColor); err != nil {
+		return nil, err
+	}
+	if err := st.withHead(o.Head); err != nil {
 		return nil, err
 	}
 	return st, nil
+}
+
+func (st *static) unknownTheme(name string) error {
+	names := make([]string, 0, len(st.themes))
+	for n := range st.themes {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return fmt.Errorf("theme: unknown theme %q (available: %s)", name, strings.Join(names, ", "))
+}
+
+// loadThemes reads the theme manifest written by the frontend build and removes
+// it from the served files. A build without a manifest only offers the default theme.
+func (st *static) loadThemes() error {
+	a, ok := st.files[themesFile]
+	if !ok {
+		return nil
+	}
+	delete(st.files, themesFile)
+	var m map[string]string
+	if err := json.Unmarshal(a.plain.data, &m); err != nil {
+		return fmt.Errorf("%s: %w", themesFile, err)
+	}
+	for name, url := range m {
+		if url != "" && !st.has(strings.TrimPrefix(url, "/")) {
+			return fmt.Errorf("%s: theme %q points to the missing %s", themesFile, name, url)
+		}
+		st.themes[name] = url
+	}
+	return nil
+}
+
+// styleLinks selects the theme stylesheet, adds the colour and operator stylesheets as hashed
+// assets, in this order (the later one wins), and returns the <link> tags to insert after the
+// main stylesheet with the theme-color of the pages.
+func (st *static) styleLinks(cfg *config.Config) (links, themeColor string, err error) {
+	url, ok := st.themes[cfg.Theme]
+	if !ok {
+		return "", "", st.unknownTheme(cfg.Theme)
+	}
+	var b strings.Builder
+	link := func(href string) { b.WriteString(`<link rel="stylesheet" href="` + html.EscapeString(href) + `">`) }
+	asset := func(prefix, css string) error {
+		sum := sha256.Sum256([]byte(css))
+		name := "assets/" + prefix + "-" + hex.EncodeToString(sum[:5]) + ".css"
+		a := &asset{ctype: "text/css; charset=utf-8"}
+		if err := a.setData([]byte(css)); err != nil {
+			return err
+		}
+		st.files[name] = a
+		link("/" + name)
+		return nil
+	}
+	themeColor = defaultThemeColor
+	if url != "" {
+		link(url)
+		if a := st.files[strings.TrimPrefix(url, "/")]; a != nil {
+			if m := bandBgVar.FindSubmatch(a.plain.data); m != nil {
+				themeColor = strings.ToLower(string(m[1]))
+			}
+		}
+	}
+	primary, secondary, err := colors(cfg)
+	if err != nil {
+		return "", "", err
+	}
+	if css := palette.Stylesheet(primary, secondary); css != "" {
+		if err := asset("colors", css); err != nil {
+			return "", "", err
+		}
+	}
+	if primary != nil {
+		themeColor = primary.Hex()
+	}
+	if cfg.CustomCSS != "" {
+		if err := asset("custom", cfg.CustomCSS); err != nil {
+			return "", "", err
+		}
+	}
+	return b.String(), themeColor, nil
+}
+
+// colors parses primary_color and secondary_color (nil when unset).
+func colors(cfg *config.Config) (primary, secondary *palette.Color, err error) {
+	parse := func(key, v string) (*palette.Color, error) {
+		if v == "" {
+			return nil, nil
+		}
+		c, err := palette.Parse(v)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		return &c, nil
+	}
+	if primary, err = parse("primary_color", cfg.PrimaryColor); err != nil {
+		return nil, nil, err
+	}
+	if secondary, err = parse("secondary_color", cfg.SecondaryColor); err != nil {
+		return nil, nil, err
+	}
+	return primary, secondary, nil
+}
+
+// withBrandingDir replaces the root files of the same name with the files of
+// dir (see brandingFiles); other files are ignored with a warning.
+func (st *static) withBrandingDir(dir string, log *slog.Logger) error {
+	if dir == "" {
+		return nil
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("branding_dir: %w", err)
+	}
+	defer root.Close()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("branding_dir: %w", err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !slices.Contains(brandingFiles, name) {
+			log.Warn("branding_dir: ignoring a file that is not a branding file", "file", name, "allowed", strings.Join(brandingFiles, ", "))
+			continue
+		}
+		data, err := readBranding(root, name)
+		if err != nil {
+			return fmt.Errorf("branding_dir: %s: %w", name, err)
+		}
+		a := st.files[name]
+		if a == nil {
+			ctype := extraTypes[path.Ext(name)]
+			if ctype == "" {
+				ctype = mime.TypeByExtension(path.Ext(name))
+			}
+			a = &asset{ctype: ctype}
+			st.files[name] = a
+		}
+		if err := a.setData(data); err != nil {
+			return err
+		}
+		st.branded[name] = true
+		log.Info("branding_dir: file replaced", "file", name, "bytes", len(data))
+	}
+	return nil
+}
+
+func readBranding(root *os.Root, name string) ([]byte, error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBrandingFile+1))
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(data) > maxBrandingFile:
+		return nil, fmt.Errorf("larger than %d bytes", maxBrandingFile)
+	case len(data) == 0:
+		return nil, errors.New("empty file")
+	case strings.HasSuffix(name, ".png") && !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+		return nil, errors.New("not a PNG image")
+	case strings.HasSuffix(name, ".svg") && !bytes.Contains(data, []byte("<svg")):
+		return nil, errors.New("not an SVG image")
+	}
+	return data, nil
+}
+
+// withLogoFile serves logo_file at /logo.<ext>. It wins over the logo.png or logo.svg of branding_dir
+// for the header (see logoSrc).
+func (st *static) withLogoFile(logo *config.Logo, log *slog.Logger) error {
+	if logo == nil {
+		return nil
+	}
+	name := "logo." + logo.Ext
+	a := st.files[name]
+	if a == nil {
+		a = &asset{}
+		st.files[name] = a
+	}
+	a.ctype = logo.MIME
+	if err := a.setData(logo.Data); err != nil {
+		return err
+	}
+	log.Info("logo_file: logo served", "path", "/"+name, "bytes", len(logo.Data))
+	return nil
+}
+
+// logoSrc is the URL of the header logo.
+func (st *static) logoSrc(logo *config.Logo) string {
+	switch {
+	case logo != nil:
+		return "/logo." + logo.Ext
+	case st.has("logo.svg"):
+		return "/logo.svg"
+	default:
+		return "/logo.png"
+	}
+}
+
+// logoIsFavicon reports whether logo_file stands for the favicon: branding_dir did not supply one.
+func (st *static) logoIsFavicon(logo *config.Logo) bool {
+	return logo != nil && !st.branded["favicon.svg"] && !st.branded["favicon.ico"]
+}
+
+// iconLinks returns the favicon and apple-touch-icon tags: the built-in ones, or the logo of logo_file.
+func (st *static) iconLinks(logo *config.Logo) string {
+	icons := `<link rel="icon" href="/favicon.ico" sizes="48x48">` + "\n" +
+		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`
+	if st.logoIsFavicon(logo) {
+		icons = `<link rel="icon" href="/logo.` + logo.Ext + `" type="` + logo.MIME + `">`
+	}
+	apple := "/apple-touch-icon.png"
+	if logo != nil && logo.Ext == "png" && !st.branded["apple-touch-icon.png"] {
+		apple = "/logo.png"
+	}
+	return icons + "\n" + `<link rel="apple-touch-icon" href="` + apple + `">`
+}
+
+// manifestIcons returns the items of the "icons" array of the web manifest, like iconLinks.
+func (st *static) manifestIcons(logo *config.Logo) string {
+	item := func(src, sizes, mime string) string {
+		return `    { "src": "` + src + `", "sizes": "` + sizes + `", "type": "` + mime + `" }`
+	}
+	var items []string
+	if logo != nil && logo.Ext == "png" && !st.branded["icon-192.png"] && !st.branded["icon-512.png"] {
+		sizes := "any"
+		if logo.Width > 0 && logo.Height > 0 {
+			sizes = fmt.Sprintf("%dx%d", logo.Width, logo.Height)
+		}
+		items = append(items, item("/logo.png", sizes, "image/png"))
+	} else {
+		items = append(items, item("/icon-192.png", "192x192", "image/png"), item("/icon-512.png", "512x512", "image/png"))
+		if !st.logoIsFavicon(logo) {
+			items = append(items, item("/favicon.svg", "any", "image/svg+xml"))
+		}
+	}
+	if st.logoIsFavicon(logo) && logo.Ext == "svg" {
+		items = append(items, item("/logo.svg", "any", "image/svg+xml"))
+	}
+	return strings.Join(items, ",\n")
+}
+
+// withBranding applies the branding options to the root pages and the web
+// manifest: the <!--ui:...--> regions of ui_hide are removed or unwrapped, then the
+// placeholders are replaced in a single pass. Pages and files hidden by ui_hide
+// are not served.
+func (st *static) withBranding(cfg *config.Config, themeLinks, themeColor string) error {
+	brand := defaultBrand
+	if cfg.SiteName != config.DefaultSiteName {
+		brand = html.EscapeString(cfg.SiteName)
+	}
+	logo := st.logoSrc(cfg.Logo)
+	link := ""
+	if cfg.FooterLinkText != "" && cfg.FooterLinkURL != "" {
+		link = ` <a href="` + html.EscapeString(cfg.FooterLinkURL) + `" target="_blank" rel="noopener">` + html.EscapeString(cfg.FooterLinkText) + `</a>`
+	}
+	nameJSON, err := json.Marshal(cfg.SiteName)
+	if err != nil {
+		return err
+	}
+	repl := strings.NewReplacer(
+		siteNamePlaceholder, html.EscapeString(cfg.SiteName),
+		siteNameJSONPlaceholder, string(nameJSON[1:len(nameJSON)-1]), // only the wrapping quotes
+		siteBrandPlaceholder, brand,
+		logoSrcPlaceholder, logo,
+		footerTextPlaceholder, html.EscapeString(cfg.FooterText),
+		footerLinkPlaceholder, link,
+		colorSchemePlaceholder, cfg.ColorScheme,
+		uiHidePlaceholder, strings.Join(cfg.UIHide, ","),
+		themeLinksPlaceholder, themeLinks,
+		themeColorPlaceholder, themeColor,
+		iconLinksPlaceholder, st.iconLinks(cfg.Logo),
+		manifestIconsPlaceholder, st.manifestIcons(cfg.Logo),
+	)
+	for _, page := range []string{"about", "docs"} {
+		if cfg.Hides(page) {
+			delete(st.files, page+".html")
+		}
+	}
+	for name, a := range st.files {
+		if strings.HasPrefix(name, "assets/") {
+			continue
+		}
+		isHTML := strings.HasPrefix(a.ctype, "text/html")
+		if !isHTML && name != "sitemap.xml" && name != "site.webmanifest" {
+			continue
+		}
+		data := a.plain.data
+		if isHTML || name == "sitemap.xml" {
+			data = applyUI(data, cfg)
+		}
+		data = []byte(repl.Replace(string(data)))
+		if bytes.Equal(data, a.plain.data) {
+			continue
+		}
+		if err := a.setData(data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyUI removes the regions of the hidden UI elements, and the regions meant for
+// when an element is shown (<!--ui:!name-->) otherwise, then drops the remaining markers.
+func applyUI(data []byte, cfg *config.Config) []byte {
+	if !bytes.Contains(data, []byte("<!--")) {
+		return data
+	}
+	for _, f := range config.UIFeatures {
+		drop := f
+		if !cfg.Hides(f) {
+			drop = "!" + f
+		}
+		data = uiBlocks[drop].ReplaceAll(data, nil)
+	}
+	return uiMarker.ReplaceAll(data, nil)
 }
 
 // withOrigin replaces the origin placeholder in the root text files (pages,
@@ -309,7 +740,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request, name string, 
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", cachePage)
-	writeBody(w, r, status, []byte(fallbackHTML))
+	writeBody(w, r, status, fallbackPage(s.cfg))
 }
 
 // originTrial adds the configured Origin Trial tokens (WebMCP) to an HTML response.

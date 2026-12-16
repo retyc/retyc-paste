@@ -15,6 +15,9 @@ Module `github.com/retyc/retyc-paste`, licence AGPL-3.0. Public instance: **http
   `pkg/client` (zero-knowledge Go client), `cmd/retyc-paste` (serve, purge, mcp, create, get, openapi).
 - `web/`: pages `src/pages`, partials `src/partials` (incl. global `ai-dialog`), TS `src/ts`
   (`webmcp.ts` = W3C WebMCP tools), build `scripts/build.ts` → `web/dist` (gitignored, embedded).
+  Colour presets in `src/themes/<name>.css` (custom properties only; the build writes `dist/themes.json`).
+  Branding config (name, footer, theme, `ui_hide`...) is applied at startup by `internal/server/static.go`
+  from `%%PLACEHOLDERS%%` and `<!--ui:name-->…<!--/ui:name-->` markers written in the sources.
 - `js/`: bun workspace of npm packages: `client` (`@retyc/paste`, zero-knowledge JS client, no deps).
   Released by tagging `js/vX.Y.Z` (`.github/workflows/release-js.yml`): npm trusted publishing (OIDC,
   no token), the only place the npm CLI is used (bun cannot do OIDC). Bump with `cd js && bun run bump

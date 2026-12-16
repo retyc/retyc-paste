@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-color-scheme-default="%%COLOR_SCHEME%%" data-ui-hide="%%UI_HIDE%%">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-name" content="%%SITE_NAME%%">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="{{robots}}">
 {{canonical}}
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#131a36">
+<meta name="theme-color" content="%%THEME_COLOR%%">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="retyc-paste">
+<meta property="og:site_name" content="%%SITE_NAME%%">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="{{title}}">
 <meta property="og:description" content="{{description}}">
@@ -20,19 +21,18 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="retyc-paste: encrypted text sharing for humans and AI">
+<meta property="og:image:alt" content="%%SITE_NAME%%: encrypted text sharing for humans and AI">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{title}}">
 <meta name="twitter:description" content="{{description}}">
 <meta name="twitter:image" content="%%ORIGIN%%/og.png">
-<meta name="twitter:image:alt" content="retyc-paste: encrypted text sharing for humans and AI">
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="twitter:image:alt" content="%%SITE_NAME%%: encrypted text sharing for humans and AI">
+%%ICON_LINKS%%
 <link rel="manifest" href="/site.webmanifest">
 {{jsonld}}
 <link rel="preload" href="{{font:400}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset:app.css}}">
+%%THEME_LINKS%%
 <script src="{{asset:theme.js}}"></script>
 <script type="module" src="{{asset:app.js}}"></script>
 </head>
@@ -43,6 +43,6 @@
 {{content}}
 </main>
 {{partial:footer}}
-{{partial:ai-dialog}}
+<!--ui:ai-->{{partial:ai-dialog}}<!--/ui:ai-->
 </body>
 </html>

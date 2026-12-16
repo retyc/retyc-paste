@@ -5,7 +5,7 @@ import { downloadName, findLanguage, languageFromTitle } from "./languages";
 import { countLines, gutterText, MAX_VIEW_BYTES, plaintextLimit } from "./pure";
 import { openQRDialog } from "./qr";
 import { canPreviewMarkdown, highlightInto, renderMarkdownInto } from "./render";
-import { copyText, errorMessage, fmtRemaining, hasCrypto, MSG_GENERIC, MSG_NO_CRYPTO, MSG_NOT_FOUND } from "./util";
+import { copyText, errorMessage, siteName, fmtRemaining, hasCrypto, MSG_GENERIC, MSG_NO_CRYPTO, MSG_NOT_FOUND } from "./util";
 import { setPasteSource } from "./webmcp";
 
 const MSG_BAD_KEY = "The decryption key in this link is invalid or the paste was altered.";
@@ -167,7 +167,7 @@ export default () => {
     const lang = this.language || languageFromTitle(this.title)?.id;
     this.isMarkdown = canPreviewMarkdown(text, lang);
     this.preview = this.isMarkdown;
-    if (this.title) document.title = `${this.title} — retyc-paste`;
+    if (this.title) document.title = `${this.title} — ${siteName()}`;
     this.password = "";
     this.state = "ready";
     this.lineCount = countLines(text);

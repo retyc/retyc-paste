@@ -83,7 +83,7 @@ func New(svc *paste.Service, opts Options) (*Server, error) {
 	if cfg.PublicURL != nil {
 		origin = cfg.PublicURL.String()
 	}
-	st, err := loadStatic(opts.Static, origin, opts.Version, cfg.HeadHTML)
+	st, err := loadStatic(opts.Static, staticOptions{Origin: origin, Version: opts.Version, Head: cfg.HeadHTML, Config: cfg, Log: log})
 	if err != nil {
 		return nil, fmt.Errorf("server: load frontend: %w", err)
 	}
@@ -136,8 +136,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	}
 
 	mux.HandleFunc("GET /{$}", s.page("index.html"))
-	mux.HandleFunc("GET /about", s.page("about.html"))
-	mux.HandleFunc("GET /docs", s.page("docs.html"))
+	// Hidden pages (ui_hide) are not served by loadStatic and fall through to the 404 page.
+	if !s.cfg.Hides("about") {
+		mux.HandleFunc("GET /about", s.page("about.html"))
+	}
+	if !s.cfg.Hides("docs") {
+		mux.HandleFunc("GET /docs", s.page("docs.html"))
+	}
 	mux.HandleFunc("GET /p/{id}", s.handlePastePage)
 	mux.HandleFunc("GET /assets/", s.handleAsset)
 	mux.HandleFunc("/", s.handleRootFile)

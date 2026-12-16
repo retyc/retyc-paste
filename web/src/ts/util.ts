@@ -5,6 +5,11 @@ export const MSG_NOT_FOUND = "Paste not found, expired or already burned.";
 export const MSG_NO_CRYPTO =
   "Your browser does not support the required encryption features (WebCrypto / CompressionStream).";
 
+/** Site name set by the server (config site_name) in <meta name="application-name">. */
+export function siteName(): string {
+  return document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content || "retyc-paste";
+}
+
 export async function copyText(s: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(s);

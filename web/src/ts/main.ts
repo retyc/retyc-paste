@@ -61,4 +61,5 @@ document.addEventListener("click", async (e) => {
 });
 
 Alpine.start();
-initWebMCP(browserEnv());
+// WebMCP tools belong to the "Use with AI" feature: ui_hide=ai skips them.
+if (!document.documentElement.dataset.uiHide?.split(",").includes("ai")) initWebMCP(browserEnv());
