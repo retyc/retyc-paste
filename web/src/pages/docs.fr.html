@@ -1,0 +1,197 @@
+<div class="container-ui py-10 sm:py-14">
+  <article class="prose mx-auto max-w-3xl">
+    <h1>Documentation</h1>
+    <p class="lead">Branchez retyc-paste à votre assistant IA, ou partagez du texte depuis n’importe quel terminal avec une seule commande <code>curl</code> : rien à installer. L’instance publique officielle est <a href="https://paste.retyc.com/">paste.retyc.com</a> ; sur une instance auto-hébergée, les exemples ci-dessous affichent sa propre adresse.</p>
+    <nav aria-label="Sur cette page">
+      <ul>
+        <li><a href="#ai">Utilisation avec votre IA</a></li>
+        <li><a href="#curl">Depuis la ligne de commande, sans installation</a></li>
+        <li><a href="#presets">Demander un secret à quelqu’un</a></li>
+        <li><a href="#api">Référence de l’API REST</a></li>
+        <li><a href="#advanced">Avancé : chiffrement de bout en bout</a></li>
+      </ul>
+    </nav>
+
+    <section id="ai" aria-labelledby="ai-title">
+      <h2 id="ai-title">Utilisation avec votre IA</h2>
+      <p>Ajoutez ce serveur à votre assistant comme serveur MCP distant (aussi appelé connecteur personnalisé). Il suffit ensuite de demander, par exemple : <em>« mets ce log dans un paste et donne-moi le lien »</em> ou <em>« partage ce script sous forme de lien qui expire dans une heure et ne peut être lu qu’une seule fois »</em>. L’assistant dispose de trois outils : <code>create_paste</code> renvoie un lien de partage, <code>get_paste</code> en lit un, et <code>request_secret_link</code> construit un lien qui <a href="#presets">demande un secret à quelqu’un d’autre</a> (<em>« donne-moi un lien pour que Paul puisse m’envoyer le mot de passe du Wi-Fi, lisible une seule fois »</em>). Ce dernier ne voit jamais le secret : il est chiffré dans le navigateur de l’expéditeur. Un paste peut aussi recevoir un titre (un nom de fichier comme <code>main.go</code>) et un langage, afin que les lecteurs bénéficient de la coloration syntaxique : demandez un diff, il s’affiche avec des lignes colorées.</p>
+      <p>L’URL du connecteur, sans connexion ni clé d’API :</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>https://paste.retyc.com/mcp</code></pre></div>
+      <p>Les pastes sont stockés chiffrés et expirent, mais avec ce connecteur le serveur voit brièvement le texte pendant qu’il le chiffre. Pour un texte que le serveur ne doit jamais voir, utilisez les <a href="#advanced">options chiffrées de bout en bout</a>.</p>
+
+      <h3 id="ai-claude">Claude (claude.ai et Claude Desktop)</h3>
+      <ol>
+        <li>Ouvrez <strong>Customize</strong>, puis <strong>Connectors</strong> (avec les offres Team et Enterprise, un propriétaire l’ajoute une seule fois dans <strong>Organization settings → Connectors</strong>).</li>
+        <li>Cliquez sur <strong>+ Add</strong>, puis sur <strong>Add custom connector</strong>.</li>
+        <li>Nommez-le <code>retyc-paste</code>, collez l’URL du connecteur ci-dessus et cliquez sur <strong>Continue</strong>.</li>
+        <li>Pour l’authentification, choisissez <strong>No sign in</strong>, puis cliquez sur <strong>Add</strong>.</li>
+        <li>Dans une conversation, ouvrez le menu <strong>+</strong>, puis <strong>Connectors</strong>, et activez retyc-paste.</li>
+      </ol>
+      <p>Les connecteurs ajoutés sur claude.ai sont aussi disponibles dans Claude Desktop.</p>
+
+      <h3 id="ai-chatgpt">ChatGPT</h3>
+      <ol>
+        <li>Sur ChatGPT pour le web, ouvrez <strong>Plugins</strong>, cliquez sur <strong>+</strong> et choisissez <strong>Add custom MCP server</strong>.</li>
+        <li>Nommez-le <code>retyc-paste</code>, collez l’URL du connecteur ci-dessus sous <strong>Connection</strong>, et choisissez l’absence d’authentification.</li>
+        <li>Confirmez l’avertissement concernant les serveurs personnalisés, créez-le, puis activez-le dans votre conversation.</li>
+      </ol>
+      <p>Les serveurs MCP personnalisés dépendent de votre offre ChatGPT et des paramètres de votre espace de travail (sur les espaces professionnels, un administrateur devra peut-être l’ajouter). Le nom des menus change souvent : cherchez « custom MCP server » ou « connecteur ».</p>
+
+      <h3 id="ai-claude-code">Claude Code</h3>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>claude mcp add --transport http retyc-paste https://paste.retyc.com/mcp</code></pre></div>
+      <p>Ajoutez <code>--scope user</code> pour le rendre disponible dans tous vos projets.</p>
+
+      <h3 id="ai-cursor">Cursor</h3>
+      <p>Ajoutez ceci à <code>~/.cursor/mcp.json</code> (tous les projets) ou à <code>.cursor/mcp.json</code> (un seul projet) :</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>{
+  "mcpServers": {
+    "retyc-paste": {
+      "url": "https://paste.retyc.com/mcp"
+    }
+  }
+}</code></pre></div>
+
+      <h3 id="ai-vscode">VS Code (GitHub Copilot)</h3>
+      <p>Ouvrez la palette de commandes, lancez la commande d’ajout d’un serveur MCP, choisissez <strong>HTTP</strong> et collez l’URL du connecteur. Vous pouvez aussi l’ajouter à un fichier <code>.mcp.json</code> à la racine de votre espace de travail :</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>{
+  "mcpServers": {
+    "retyc-paste": {
+      "type": "http",
+      "url": "https://paste.retyc.com/mcp"
+    }
+  }
+}</code></pre></div>
+
+      <h3 id="ai-other">Autres assistants</h3>
+      <p>Tout client qui prend en charge les serveurs MCP distants en « streamable HTTP » fonctionne avec la même URL et sans authentification. Si le vôtre n’exécute que des commandes locales, consultez le <a href="#local-mcp">serveur MCP local</a>.</p>
+
+      <h3 id="ai-webmcp">Agents IA dans le navigateur (WebMCP)</h3>
+      <p><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener">WebMCP</a> est une spécification en projet du W3C Web Machine Learning Community Group : une page web propose des outils à l’agent IA intégré au navigateur, sans connecteur à installer. Chaque page de retyc-paste les propose lorsque le navigateur le permet :</p>
+      <ul>
+        <li><code>create_paste</code> (toutes les pages) : partage du texte sous forme de lien, avec expiration, destruction après lecture, mot de passe, titre et langage facultatifs. Il renvoie le lien de partage et un jeton de suppression privé.</li>
+        <li><code>read_current_paste</code> (sur une page de paste) : renvoie le texte du paste ouvert dans l’onglet. Il n’ouvre jamais de lui-même un paste en destruction après lecture : vous cliquez d’abord sur <strong>Révéler</strong>, puisque la lecture le supprime. Pour un paste protégé par mot de passe, l’agent vous le demande.</li>
+      </ul>
+      <p>Ces outils s’exécutent dans la page : le texte est donc chiffré et déchiffré dans votre navigateur, exactement comme lorsque vous utilisez vous-même la page : le serveur ne stocke que du texte chiffré et ne voit jamais la clé (zero-knowledge). C’est ce qui en fait la méthode chiffrée de bout en bout pour utiliser retyc-paste depuis un agent IA, sans rien installer.</p>
+      <p>WebMCP est expérimental. En décembre 2026, il est disponible dans Chrome 149 et versions ultérieures ainsi que dans Edge 150 et versions ultérieures via un origin trial, auquel l’exploitant du site doit souscrire ; ChatGPT Desktop peut l’utiliser, Brave le prévoit pour son assistant Leo, et Firefox et Safari ne l’implémentent pas encore. Pour l’essayer dans Chrome sur n’importe quelle instance, ouvrez <code>chrome://flags/#enable-webmcp-testing</code>, activez l’option, redémarrez Chrome et ouvrez la page dans un onglet que votre agent de navigateur peut utiliser.</p>
+    </section>
+
+    <section id="curl" aria-labelledby="curl-title">
+      <h2 id="curl-title">Depuis la ligne de commande, sans installation</h2>
+      <p>Envoyez un fichier comme corps de la requête : la réponse est le lien de partage.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>curl --data-binary @notes.txt https://paste.retyc.com/api/v1/pastes</code></pre></div>
+      <p>Redirigez la sortie de n’importe quelle commande, et choisissez l’expiration (<code>5m</code>, <code>1h</code>, <code>1d</code>, <code>1w</code>, <code>1mo</code>) ou la destruction après lecture dans la chaîne de requête :</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>make test 2&gt;&amp;1 | curl --data-binary @- 'https://paste.retyc.com/api/v1/pastes?expires=1h&amp;burn=1'</code></pre></div>
+      <p>Nommez-le et choisissez sa coloration syntaxique avec des en-têtes, tous deux chiffrés avec le texte : <code>-H 'X-Paste-Title: build.log'</code>, <code>-H 'X-Paste-Language: diff'</code> (par exemple <code>go</code>, <code>python</code>, <code>json</code>, <code>markdown</code>, <code>plaintext</code> ; sans cet en-tête, l’afficheur devine à partir du titre ou du texte).</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>git diff | curl --data-binary @- -H 'X-Paste-Title: fix.patch' https://paste.retyc.com/api/v1/pastes</code></pre></div>
+      <p>Pour le protéger par un mot de passe, envoyez-le dans un en-tête (jamais dans l’URL) : <code>-H 'X-Paste-Password: secret'</code>. La réponse contient aussi les en-têtes <code>X-Delete-Token</code> et <code>X-Expires-At</code> (utilisez <code>curl -i</code> pour les voir). Ajoutez <code>-H 'Accept: application/json'</code> pour obtenir plutôt une réponse JSON.</p>
+      <p>Vous préférez du JSON en entrée et en sortie :</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>curl -s https://paste.retyc.com/api/v1/pastes \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"hello world","expires_in":"1h","burn_after_reading":false}'
+# {"id":"AbC123xYz789","url":"https://paste.retyc.com/p/AbC123xYz789#&lt;key&gt;",
+#  "delete_token":"...","expires_at":"2026-12-05T10:00:00Z","server_encrypted":true}</code></pre></div>
+      <p>Comme avec le connecteur IA, le serveur chiffre le texte à votre place : c’est pratique, mais <strong>pas en zero-knowledge</strong>. L’administrateur peut désactiver ce mode (<code>allow_server_encryption</code>).</p>
+    </section>
+
+    <section id="presets" aria-labelledby="presets-title">
+      <h2 id="presets-title">Demander un secret à quelqu’un</h2>
+      <p>Besoin qu’un collègue vous envoie une clé d’API ou un mot de passe ? Envoyez-lui un lien vers la page d’accueil avec les options déjà choisies. Il colle le secret, clique sur <strong>Créer le paste</strong> et vous renvoie le lien de partage. Le texte reste chiffré dans son navigateur.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>https://paste.retyc.com/?expires=1h&amp;burn=1</code></pre></div>
+      <ul>
+        <li><code>expires</code> : l’une des expirations autorisées par l’instance (<code>5m</code>, <code>1h</code>, <code>1d</code>, <code>1w</code>, <code>1mo</code> sur paste.retyc.com).</li>
+        <li><code>burn</code> : <code>1</code> ou <code>true</code> pour activer la destruction après lecture, <code>0</code> ou <code>false</code> pour la désactiver.</li>
+        <li><code>password</code> : <code>1</code> ou <code>true</code> pour exiger un mot de passe avant que le paste puisse être créé. Partagez ce mot de passe par un autre canal.</li>
+      </ul>
+      <p>Le lien ne fait que définir les options : la personne peut toujours les modifier. Les valeurs invalides sont ignorées et les valeurs par défaut habituelles s’appliquent. <strong>Ne mettez jamais de mot de passe dans le lien lui-même</strong> : les URL finissent dans les journaux des serveurs et l’historique du navigateur. <code>?password=1</code> ne fait que demander un mot de passe, et toute autre valeur est ignorée.</p>
+      <p>Votre assistant IA peut construire ce lien pour vous avec le <a href="#ai">connecteur MCP</a> : son outil <code>request_secret_link</code> accepte les mêmes options et les vérifie auprès de l’instance.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>https://paste.retyc.com/?expires=1d&amp;burn=1&amp;password=1</code></pre></div>
+    </section>
+
+    <section id="api" aria-labelledby="api-title">
+      <h2 id="api-title">Référence de l’API REST</h2>
+      <p>La description complète lisible par une machine est le <a href="/api/v1/openapi.json">document OpenAPI</a>. Les erreurs sont en JSON, comme <code>{"error":{"code":"not_found","message":"..."}}</code>, avec un statut HTTP correspondant. La limitation de débit répond par <code>429</code> avec un en-tête <code>Retry-After</code>. Les navigateurs sur d’autres sites web ne peuvent ni créer ni supprimer de pastes (<code>403 cross_origin</code>).</p>
+
+      <h3><span class="method">GET</span><code>/api/v1/config</code></h3>
+      <p>Limites du serveur et expirations autorisées.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>curl https://paste.retyc.com/api/v1/config
+# {"version":"1.0.0","max_size":131072,"expirations":["5m","1h","1d","1w","1mo"],
+#  "default_expiration":"1d","allow_never":false,"allow_server_encryption":true}</code></pre></div>
+
+      <h3><span class="method">POST</span><code>/api/v1/pastes</code></h3>
+      <p>Crée un paste. Trois types de corps sont acceptés :</p>
+      <ul>
+        <li><code>text/plain</code> : le texte brut, chiffré par le serveur (voir <a href="#curl">ci-dessus</a>). Paramètres de requête <code>expires</code> et <code>burn</code>, en-têtes <code>X-Paste-Password</code>, <code>X-Paste-Title</code> et <code>X-Paste-Language</code>. Répond avec le lien de partage en texte brut, ou en JSON avec <code>Accept: application/json</code>.</li>
+        <li>JSON avec <code>text</code> : chiffré par le serveur, avec <code>expires_in</code>, <code>burn_after_reading</code> et, facultativement, <code>password</code>, <code>title</code> (un titre ou un nom de fichier, 256 octets au maximum) et <code>language</code> (pour la coloration, p. ex. <code>go</code>, <code>diff</code>).</li>
+        <li>JSON avec <code>ciphertext</code>, <code>iv</code>, <code>salt</code> et <code>version</code> (<code>1</code> par défaut, <code>2</code> avec un titre ou un langage chiffré) : chiffré par votre client (<a href="#encrypted">format v1 ou v2</a>), en zero-knowledge.</li>
+      </ul>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>curl -s https://paste.retyc.com/api/v1/pastes \
+  -H 'Content-Type: application/json' \
+  -d '{"ciphertext":"&lt;b64u&gt;","iv":"&lt;b64u&gt;","salt":"&lt;b64u&gt;",
+       "password":false,"burn_after_reading":false,"expires_in":"1d"}'</code></pre></div>
+      <p><code>expires_in</code> doit être l’une des valeurs configurées (ou <code>never</code> si c’est autorisé). <code>max_size</code> s’applique au texte chiffré ou au texte UTF-8. Les clients officiels (interface web, CLI, MCP) refusent aussi un texte dépassant <code>max_size</code> avant de le chiffrer, quelle que soit sa taille compressée : faites de même dans votre propre client afin que chaque paste reste lisible via le MCP hébergé. En cas de succès, la réponse est <code>201</code> avec <code>id</code>, <code>url</code>, <code>delete_token</code> (renvoyé une seule fois) et <code>expires_at</code> (<code>null</code> pour une durée illimitée). Avec un chiffrement côté client, <code>url</code> ne contient pas de clé : ajoutez vous-même <code>#&lt;key&gt;</code>.</p>
+
+      <h3><span class="method">GET</span><code>/api/v1/pastes/{id}</code></h3>
+      <p>Récupère le paste chiffré. S’il a été créé avec <code>burn_after_reading</code>, cette lecture le supprime : un seul lecteur y accède. <code>GET /api/v1/pastes/{id}/meta</code> renvoie ses indicateurs sans le consommer.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>curl https://paste.retyc.com/api/v1/pastes/AbC123xYz789
+# {"id":"AbC123xYz789","version":2,"ciphertext":"...","iv":"...","salt":"...",
+#  "password":false,"burn_after_reading":false,"created_at":"...","expires_at":"..."}</code></pre></div>
+
+      <h3><span class="method">DELETE</span><code>/api/v1/pastes/{id}</code></h3>
+      <p>Supprime un paste avec le jeton renvoyé à la création. Répond <code>204</code>, ou <code>404</code> si le paste n’existe pas ou si le jeton est incorrect.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>curl -X DELETE -H 'X-Delete-Token: &lt;delete_token&gt;' \
+  https://paste.retyc.com/api/v1/pastes/AbC123xYz789</code></pre></div>
+    </section>
+
+    <section id="advanced" aria-labelledby="advanced-title">
+      <h2 id="advanced-title">Avancé : chiffrement de bout en bout</h2>
+      <p>La page web, le client en ligne de commande et le serveur MCP local chiffrent sur votre machine : la clé contenue dans le lien n’atteint donc jamais le serveur, et même son exploitant ne peut pas lire vos pastes. Le prix à payer est d’installer le binaire <code>retyc-paste</code> (ou d’implémenter le format vous-même), ce qui explique pourquoi le connecteur IA et <code>curl</code> ci-dessus laissent plutôt le serveur chiffrer.</p>
+
+      <h3 id="local-mcp">Serveur MCP local</h3>
+      <p>Il s’exécute sur votre machine via stdio et expose les mêmes outils <code>create_paste</code>, <code>get_paste</code> et <code>request_secret_link</code>, avec la cryptographie réalisée localement. Ajoutez-le à n’importe quel client qui exécute des serveurs MCP locaux :</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>{
+  "mcpServers": {
+    "retyc-paste": {
+      "command": "retyc-paste",
+      "args": ["mcp", "--server", "https://paste.retyc.com"]
+    }
+  }
+}</code></pre></div>
+
+      <h3 id="cli">Ligne de commande</h3>
+      <p>Le binaire qui sert le site est aussi un client. Téléchargez-le depuis la <a href="https://github.com/retyc/retyc-paste/releases" target="_blank" rel="noopener">page des versions</a>.</p>
+      <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code># create a paste from stdin and print its link
+echo "hello" | retyc-paste create --server https://paste.retyc.com
+
+# with a title (file name) and a language for highlighting, both encrypted
+retyc-paste create --server https://paste.retyc.com --title main.go --language go main.go
+
+# read a paste from its full share URL
+retyc-paste get 'https://paste.retyc.com/p/AbC123xYz789#&lt;key&gt;'
+
+# serve, purge expired pastes, run the MCP server, print the version
+retyc-paste serve
+retyc-paste purge
+retyc-paste mcp --server https://paste.retyc.com
+retyc-paste version</code></pre></div>
+      <p>Lancez <code>retyc-paste &lt;command&gt; -h</code> pour obtenir toutes les options.</p>
+
+      <h3 id="encrypted">Chiffrement côté client (formats v1 et v2)</h3>
+      <p>Pour conserver la garantie zero-knowledge dans votre propre client, chiffrez avant l’envoi. La compression n’est pas stable octet par octet d’une implémentation à l’autre : les implémentations sont donc vérifiées en <em>déchiffrant</em> des vecteurs de test partagés.</p>
+      <table>
+        <caption class="sr-only">Paramètres du format v1</caption>
+        <thead><tr><th scope="col">Élément</th><th scope="col">Valeur</th></tr></thead>
+        <tbody>
+        <tr><td>Clé <code>K</code></td><td>32 octets aléatoires, dans le fragment du lien en base64url sans remplissage</td></tr>
+        <tr><td><code>salt</code> / <code>iv</code></td><td>16 / 12 octets aléatoires, par paste</td></tr>
+        <tr><td>Mot de passe</td><td><code>P = PBKDF2-HMAC-SHA256(password, salt, 600000, 32)</code> ; le matériau de clé d’entrée est <code>K</code>, ou <code>K ‖ P</code> avec un mot de passe</td></tr>
+        <tr><td>Clé de chiffrement</td><td><code>HKDF-SHA256(ikm, salt, info="retyc-paste/v1/enc", 32)</code></td></tr>
+        <tr><td>Texte en clair</td><td>Texte UTF-8 compressé avec DEFLATE brut (sans en-tête zlib ni gzip)</td></tr>
+        <tr><td>Chiffrement</td><td>AES-256-GCM, tag de 16 octets ajouté au texte chiffré</td></tr>
+        <tr><td>AAD</td><td>ASCII <code>retyc-paste:v1:&lt;b&gt;:&lt;p&gt;</code>, avec <code>b</code> = 1 en cas de destruction après lecture et <code>p</code> = 1 en cas de mot de passe, sinon 0</td></tr>
+        </tbody>
+      </table>
+      <p>Le format v2 ajoute un titre et un langage chiffrés : le texte en clair devient un en-tête JSON d’une ligne, un saut de ligne, puis le texte (<code>{"title":"main.go","language":"go"}\n…</code>), l’AAD commence par <code>retyc-paste:v2:</code>, et l’envoi contient <code>"version":2</code>. Écrivez du v1 lorsqu’il n’y a ni titre ni langage.</p>
+      <p>URL de partage : <code>https://paste.retyc.com/p/&lt;id&gt;#&lt;b64u(K)&gt;</code>. La spécification complète se trouve dans <a href="https://github.com/retyc/retyc-paste/blob/master/docs/SPEC.md" target="_blank" rel="noopener">docs/SPEC.md</a>. Besoin d’envoyer des fichiers plutôt que du texte ? Essayez <a href="https://retyc.com/" target="_blank" rel="noopener">Retyc</a>.</p>
+    </section>
+  </article>
+</div>

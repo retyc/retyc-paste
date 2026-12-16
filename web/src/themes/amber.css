@@ -1,0 +1,22 @@
+/* amber: Warm amber accent. Only overrides custom properties; copy this file as a starting point for custom_css_file. */
+:root {
+  --color-cornflower-blue-50: #fffbeb;
+  --color-cornflower-blue-100: #fef3c7;
+  --color-cornflower-blue-200: #fde68a;
+  --color-cornflower-blue-300: #fcd34d;
+  --color-cornflower-blue-400: #fbbf24;
+  --color-cornflower-blue-500: #f59e0b;
+  --color-cornflower-blue-600: #b45309;
+  --color-cornflower-blue-700: #b45309;
+  --color-cornflower-blue-800: #92400e;
+  --color-cornflower-blue-900: #78350f;
+  --color-cornflower-blue-950: #451a03;
+  --color-jacaranda-400: #fb923c;
+  --color-jacaranda-500: #c2410c;
+  --color-jacaranda-600: #7c2d12;
+  --band-bg: #2a1c0c;
+  --band-bg-deep: #150e05;
+  --page-light-from: #fdf5e6;
+  --page-light-to: #fbf8f1;
+  --page-light-glow: #fed7aa;
+}

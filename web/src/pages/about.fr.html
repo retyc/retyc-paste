@@ -1,0 +1,61 @@
+<div class="container-ui py-10 sm:py-14">
+  <article class="prose mx-auto max-w-3xl">
+    <h1>À propos de retyc-paste</h1>
+    <p class="lead">Un pastebin moderne en zero-knowledge. Écrivez du texte, obtenez un lien, et personne d’autre que les détenteurs de ce lien, pas même le serveur, ne peut le lire. Utilisez l’instance publique officielle sur <a href="https://paste.retyc.com/">paste.retyc.com</a>, ou hébergez la vôtre.</p>
+
+    <section id="how" aria-labelledby="how-title">
+    <h2 id="how-title">Comment ça marche</h2>
+    <p>Tout ce qui est sensible se passe dans votre navigateur, avec l’API Web Crypto standard. Le serveur ne stocke jamais qu’un blob chiffré opaque.</p>
+    <figure>
+      <ol class="flow">
+        <li><strong>1. Compresser</strong>Votre texte est compressé avec DEFLATE brut.</li>
+        <li><strong>2. Dériver</strong>Une clé aléatoire de 256 bits (plus un mot de passe facultatif via PBKDF2, 600 000 itérations) passe par HKDF-SHA-256.</li>
+        <li><strong>3. Chiffrer</strong>AES-256-GCM scelle les données. Les options (destruction, mot de passe) sont elles aussi authentifiées.</li>
+        <li><strong>4. Partager</strong>Le texte chiffré est envoyé. La clé se trouve dans le lien, après le <code>#</code>.</li>
+      </ol>
+      <figcaption class="sr-only">Les quatre étapes s’exécutent dans votre navigateur avant que quoi que ce soit ne soit envoyé au serveur.</figcaption>
+    </figure>
+    <p>La partie d’une URL située après le <code>#</code> (le fragment) n’est jamais envoyée à un serveur par les navigateurs. C’est pourquoi la clé reste avec vous et les personnes avec qui vous partagez le lien. Si vous ajoutez un mot de passe, il est intégré à la dérivation de la clé : le lien seul ne suffit pas.</p>
+    <ul>
+      <li><strong>Destruction après lecture :</strong> le serveur supprime le paste de façon atomique dès la première lecture, si bien qu’un seul lecteur y accède.</li>
+      <li><strong>Expiration :</strong> les pastes sont supprimés automatiquement, et un paste expiré n’est jamais servi.</li>
+      <li><strong>Pas de comptes, pas de suivi, pas de requêtes tierces.</strong> Les polices, les icônes et les scripts sont tous servis depuis la même origine, sous une politique de sécurité du contenu (CSP) stricte.</li>
+      <li><strong>Format ouvert :</strong> la <a href="https://github.com/retyc/retyc-paste/blob/master/docs/SPEC.md" target="_blank" rel="noopener">spécification</a> est publique, vous pouvez donc la vérifier ou écrire votre propre client.</li>
+    </ul>
+    </section>
+
+    <section id="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">Ce contre quoi il ne protège pas</h2>
+    <p>Toute personne qui possède le lien complet peut lire le paste : partagez-le donc par un canal de confiance. Un serveur malveillant pourrait en théorie servir du JavaScript modifié : si cela compte pour vous, auto-hébergez le service ou utilisez la <!--ui:docs--><a href="/docs">CLI</a><!--/ui:docs--><!--ui:!docs-->CLI<!--/ui:!docs-->, qui exécute localement la même cryptographie. Les pastes créés via l’API en mode texte brut sont chiffrés par le serveur et ne sont <em>pas</em> en zero-knowledge.</p>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions fréquentes</h2>
+    <h3>Est-ce vraiment du zero-knowledge ?</h3>
+    <p>Oui pour les pastes créés depuis la page web, avec le client en ligne de commande ou avec le serveur MCP local : le texte est chiffré sur votre appareil et la clé reste dans la partie du lien située après le <code>#</code>, que les navigateurs n’envoient jamais au serveur. Le serveur ne stocke que du texte chiffré.</p>
+    <h3>Pourquoi le connecteur MCP voit-il mon texte ?</h3>
+    <p>Un assistant IA envoie le texte au point d’accès <code>/mcp</code> hébergé, qui le chiffre pour l’assistant. Le paste est stocké chiffré, mais le serveur voit brièvement le texte pendant qu’il le chiffre. Pour un texte que le serveur ne doit jamais voir, utilisez le serveur MCP local ou le client en ligne de commande, qui chiffrent sur votre machine.</p>
+    <h3>Combien de temps les pastes sont-ils conservés ?</h3>
+    <p>Jusqu’à leur expiration. Avec les réglages par défaut, vous choisissez de 5 minutes à 1 mois (1 jour si vous n’en choisissez pas) ; chaque instance peut modifier cette liste. Les pastes expirés ne sont jamais servis et sont supprimés automatiquement. Un paste en destruction après lecture est supprimé dès qu’il a été lu une fois.</p>
+    <h3>Puis-je l’auto-héberger ?</h3>
+    <p>Oui. retyc-paste est open source et se présente sous la forme d’un unique binaire Go ou d’une image de conteneur, avec un stockage local ou compatible S3. Voir l’<a href="#self-hosting">auto-hébergement</a> ci-dessous.</p>
+    <h3>Est-ce gratuit ?</h3>
+    <p>Oui. L’instance publique paste.retyc.com est gratuite, sans compte ni publicité, et le code source est disponible sous licence AGPL-3.0.</p>
+    </section>
+
+    <section id="retyc" aria-labelledby="retyc-title">
+    <h2 id="retyc-title">Pourquoi Retyc</h2>
+    <p>retyc-paste est développé par <a href="https://retyc.com/" target="_blank" rel="noopener">Retyc</a>, une plateforme européenne de transfert de fichiers sécurisé et chiffré de bout en bout. Le texte n’est qu’une moitié de l’histoire : quand vous devez envoyer des documents, des archives ou de gros fichiers avec le même niveau de confidentialité, utilisez le <a href="https://retyc.com/" target="_blank" rel="noopener">transfert de fichiers sécurisé de Retyc</a>. Découvrez-en plus sur <a href="https://retyc.com/" target="_blank" rel="noopener">notre approche de la confidentialité</a> sur le site de Retyc.</p>
+    </section>
+
+    <section id="self-hosting" aria-labelledby="self-hosting-title">
+    <h2 id="self-hosting-title">Auto-hébergement</h2>
+    <p>retyc-paste est un unique binaire Go statique avec l’interface intégrée. Le stockage peut être un répertoire local ou n’importe quel bucket compatible S3, et tout se configure par des options, des variables d’environnement ou un fichier YAML.</p>
+    <div class="codeblock"><button type="button">{{i copy size-3.5 }}<span data-label>{{t:js.copy}}</span></button><pre><code>RETYC_PASTE_PUBLIC_URL=https://paste.example.com \
+RETYC_PASTE_STORAGE=local \
+RETYC_PASTE_DATA_DIR=./data \
+retyc-paste serve</code></pre></div>
+    <p>Le code source, les tickets et les versions sont sur <a href="https://github.com/retyc/retyc-paste" target="_blank" rel="noopener">GitHub</a>.<!--ui:docs--> Voir aussi la <a href="/docs">documentation de l’API</a>.<!--/ui:docs--></p>
+    </section>
+  </article>
+</div>

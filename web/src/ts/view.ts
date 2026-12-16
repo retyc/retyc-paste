@@ -1,15 +1,15 @@
 import { ApiError, getConfig, getMeta, getPaste, type PasteDoc } from "./api";
 import { b64uDecode, decryptContent, DecryptError, supportedVersion, type Bytes, type Content, type Sealed } from "./crypto";
 import { CLONE_KEY } from "./create";
-import { downloadName, findLanguage, languageFromTitle } from "./languages";
+import { downloadName, findLanguage, languageFromTitle, languageLabel } from "./languages";
 import { countLines, gutterText, MAX_VIEW_BYTES, plaintextLimit } from "./pure";
 import { openQRDialog } from "./qr";
 import { canPreviewMarkdown, highlightInto, renderMarkdownInto } from "./render";
-import { copyText, errorMessage, fmtRemaining, hasCrypto, MSG_GENERIC, MSG_NO_CRYPTO, MSG_NOT_FOUND } from "./util";
+import { fmtDateTime, t, tn } from "./i18n";
+import { copyText, errorMessage, siteName, fmtRemaining, hasCrypto, msgGeneric, msgNoCrypto, msgNotFound } from "./util";
 import { setPasteSource } from "./webmcp";
 
-const MSG_BAD_KEY = "The decryption key in this link is invalid or the paste was altered.";
-const MSG_PREVIEW_FAILED = "This Markdown could not be previewed in time: showing its source.";
+const msgBadKey = () => t("js.bad_key");
 
 type State = "loading" | "error" | "confirm" | "password" | "ready";
 
@@ -68,21 +68,21 @@ export default () => {
     });
     const m = location.pathname.match(/^\/p\/([0-9A-Za-z]+)\/?$/);
     const hash = location.hash.slice(1);
-    if (!m) return this.fail(MSG_NOT_FOUND, "notfound");
-    if (!hash) return this.fail("This link is incomplete: the decryption key (the part after #) is missing.", "nokey");
-    if (!hasCrypto()) return this.fail(MSG_NO_CRYPTO);
+    if (!m) return this.fail(msgNotFound(), "notfound");
+    if (!hash) return this.fail(t("js.link_incomplete"), "nokey");
+    if (!hasCrypto()) return this.fail(msgNoCrypto());
     try {
       key = b64uDecode(hash);
       if (key.length !== 32) throw new Error();
     } catch {
-      return this.fail(MSG_BAD_KEY, "nokey");
+      return this.fail(msgBadKey(), "nokey");
     }
     id = m[1]!;
     // Ask for the metadata first: it never consumes the paste, so link scanners and
     // previews (which do not run this script) cannot burn it, and neither can a mere page load.
     try {
       const [meta, cfg] = await Promise.all([getMeta(id), getConfig().catch(() => null)]);
-      if (!supportedVersion(meta.version) || meta.id !== id) throw new Error(MSG_GENERIC);
+      if (!supportedVersion(meta.version) || meta.id !== id) throw new Error(msgGeneric());
       limit = plaintextLimit(cfg?.max_size);
       this.burned = meta.burn_after_reading;
     } catch (e) {
@@ -103,7 +103,7 @@ export default () => {
     try {
       // Keep the data in memory: a burned paste cannot be fetched again.
       doc = await getPaste(id);
-      if (!supportedVersion(doc.version) || doc.id !== id) throw new Error(MSG_GENERIC);
+      if (!supportedVersion(doc.version) || doc.id !== id) throw new Error(msgGeneric());
     } catch (e) {
       this.busy = false;
       return this.fail(errorMessage(e), e instanceof ApiError && e.status === 404 ? "notfound" : "error");
@@ -142,10 +142,10 @@ export default () => {
       this.show(await decryptContent(key, sealed, password, limit));
     } catch (e) {
       if (e instanceof DecryptError && d.password) {
-        this.pwError = "Wrong password.";
+        this.pwError = t("js.wrong_password");
         this.state = "password";
       } else {
-        this.fail(e instanceof DecryptError ? MSG_BAD_KEY : errorMessage(e), "nokey");
+        this.fail(e instanceof DecryptError ? msgBadKey() : errorMessage(e), "nokey");
       }
     } finally {
       this.busy = false;
@@ -167,12 +167,12 @@ export default () => {
     const lang = this.language || languageFromTitle(this.title)?.id;
     this.isMarkdown = canPreviewMarkdown(text, lang);
     this.preview = this.isMarkdown;
-    if (this.title) document.title = `${this.title} — retyc-paste`;
+    if (this.title) document.title = `${this.title} — ${siteName()}`;
     this.password = "";
     this.state = "ready";
     this.lineCount = countLines(text);
     this.createdISO = doc?.created_at ?? "";
-    this.created = doc ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(doc.created_at)) : "";
+    this.created = doc ? fmtDateTime(new Date(doc.created_at)) : "";
     // Safe rendering: two text nodes (content + line-number gutter), never HTML and never
     // one DOM node per line, so huge pastes stay cheap.
     const lc = this.lineCount;
@@ -209,19 +209,19 @@ export default () => {
     } catch {
       mdRendered = false;
       this.preview = false;
-      this.previewNote = MSG_PREVIEW_FAILED;
+      this.previewNote = t("js.preview_failed");
     }
   },
 
   tick() {
     const exp = doc?.expires_at;
     if (!exp) {
-      this.remaining = "Never expires";
+      this.remaining = t("js.never_expires");
       clearInterval(timer);
       return;
     }
     const ms = new Date(exp).getTime() - Date.now();
-    this.remaining = ms <= 0 ? "Expired" : `Expires in ${fmtRemaining(ms)}`;
+    this.remaining = ms <= 0 ? t("js.expired") : t("js.expires_in", { time: fmtRemaining(ms) });
   },
 
   get isLoading() {
@@ -249,7 +249,7 @@ export default () => {
     return this.title !== "";
   },
   get heading(): string {
-    return this.title || "Encrypted paste";
+    return this.title || t("js.heading_default");
   },
   get headingClass(): string {
     return this.title ? "mb-3 break-all font-mono text-lg font-medium text-highlighted" : "sr-only";
@@ -278,7 +278,7 @@ export default () => {
   get languageLabel(): string {
     const l = findLanguage(this.hlLanguage);
     if (!l) return "";
-    return this.hlDetected ? `${l.label} (detected)` : l.label;
+    return this.hlDetected ? t("js.detected", { language: languageLabel(l) }) : languageLabel(l);
   },
   toggleColors() {
     this.colors = !this.colors;
@@ -288,10 +288,10 @@ export default () => {
     if (this.preview) void this.renderPreview();
   },
   get linesLabel(): string {
-    return `${this.lineCount} ${this.lineCount === 1 ? "line" : "lines"}`;
+    return tn("js.lines", this.lineCount);
   },
   get copyLabel(): string {
-    return this.copied ? "Copied" : "Copy text";
+    return this.copied ? t("js.copied") : t("js.copy_text");
   },
   get errorIsNotFound(): boolean {
     return this.errorKind === "notfound";
@@ -322,7 +322,7 @@ export default () => {
     }
   },
   showQr() {
-    if (!this.burned) openQRDialog(location.href, "QR code of this paste's link");
+    if (!this.burned) openQRDialog(location.href, t("js.qr_label_paste"));
   },
   download() {
     const url = URL.createObjectURL(new Blob([this.text], { type: "text/plain;charset=utf-8" }));

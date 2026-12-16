@@ -1,11 +1,11 @@
 <div class="container-ui py-6 sm:py-10" x-data="view" @keydown.ctrl.shift.c.window="copyLink" @keydown.meta.shift.c.window="copyLink">
   <div class="mx-auto max-w-5xl">
-    <h1 :class="headingClass" x-text="heading" x-cloak>Encrypted paste</h1>
+    <h1 :class="headingClass" x-text="heading" x-cloak>{{t:js.heading_default}}</h1>
 
     <!-- Loading -->
-    <section x-show="isLoading" aria-live="polite" aria-label="Loading">
+    <section x-show="isLoading" aria-live="polite" aria-label="{{t:paste.loading|attr}}">
       <div class="card p-6">
-        <p class="mb-4 flex items-center gap-2 text-sm text-muted"><span class="animate-spin">{{i loader-circle size-4 }}</span> <span>Fetching and decrypting…</span></p>
+        <p class="mb-4 flex items-center gap-2 text-sm text-muted"><span class="animate-spin">{{i loader-circle size-4 }}</span> <span>{{t:paste.fetching}}</span></p>
         <div class="space-y-2.5"><div class="skeleton h-4 w-3/4"></div><div class="skeleton h-4 w-1/2"></div><div class="skeleton h-4 w-2/3"></div><div class="skeleton h-4 w-1/3"></div></div>
       </div>
     </section>
@@ -17,7 +17,7 @@
           <span x-show="!errorIsNotFound">{{i triangle-alert size-6 }}</span><span x-show="errorIsNotFound" x-cloak>{{i flame size-6 }}</span>
         </span>
         <p class="mt-4 text-lg font-medium text-highlighted" role="alert" x-text="error"></p>
-        <a href="/" class="btn btn-lg btn-primary btn-solid mt-6">{{i plus size-4 }} <span>Back to the editor</span></a>
+        <a href="/" class="btn btn-lg btn-primary btn-solid mt-6">{{i plus size-4 }} <span>{{t:common.back_to_editor}}</span></a>
       </div>
     </section>
 
@@ -25,9 +25,9 @@
     <section x-show="isConfirm" x-cloak class="rise">
       <div class="card card-glow mx-auto max-w-md p-6 text-center sm:p-8">
         <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-error/10 text-error">{{i flame size-6 }}</span>
-        <h2 class="mt-4 text-xl font-bold text-highlighted">This paste will be destroyed after you open it</h2>
-        <p class="mt-2 text-sm text-muted">It is set to burn after reading: it is deleted from the server as soon as it is revealed, and can never be opened again. Only continue if you are the intended reader.</p>
-        <button type="button" class="btn btn-lg btn-primary btn-solid btn-block mt-6" @click="reveal">{{i eye size-4 }} <span>Reveal</span></button>
+        <h2 class="mt-4 text-xl font-bold text-highlighted">{{t:paste.burn_title}}</h2>
+        <p class="mt-2 text-sm text-muted">{{t:paste.burn_text}}</p>
+        <button type="button" class="btn btn-lg btn-primary btn-solid btn-block mt-6" @click="reveal">{{i eye size-4 }} <span>{{t:paste.reveal}}</span></button>
       </div>
     </section>
 
@@ -35,52 +35,52 @@
     <section x-show="isPassword" x-cloak class="rise">
       <form class="card card-glow mx-auto max-w-md p-6 sm:p-8" @submit.prevent="unlock">
         <span class="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">{{i key-round size-6 }}</span>
-        <h2 class="mt-4 text-xl font-bold text-highlighted">Password required</h2>
-        <p class="mt-1 text-sm text-muted">This paste is protected by a password. It is checked in your browser only.</p>
-        <label for="pw" class="label mt-5">Password</label>
+        <h2 class="mt-4 text-xl font-bold text-highlighted">{{t:paste.pw_title}}</h2>
+        <p class="mt-1 text-sm text-muted">{{t:paste.pw_text}}</p>
+        <label for="pw" class="label mt-5">{{t:paste.pw_label}}</label>
         <input id="pw" type="password" class="field" x-model="password" autocomplete="current-password" required>
         <p x-show="hasPwError" x-cloak role="alert" class="alert alert-error mt-3" x-text="pwError"></p>
         <button type="submit" class="btn btn-lg btn-primary btn-solid btn-block mt-5" :disabled="busy">
           <span x-show="busy" class="animate-spin">{{i loader-circle size-4 }}</span><span x-show="!busy">{{i lock-open size-4 }}</span>
-          <span>Decrypt</span>
+          <span>{{t:paste.decrypt}}</span>
         </button>
       </form>
     </section>
 
     <!-- Paste -->
-    <section x-show="isReady" x-cloak class="rise" aria-label="Decrypted paste">
+    <section x-show="isReady" x-cloak class="rise" aria-label="{{t:paste.region|attr}}">
       <div x-show="burned" x-cloak role="alert" class="alert alert-error mb-4">
-        {{i flame size-5 flex-none }} <span class="font-medium">This paste was deleted from the server when you opened it. Copy it now: it cannot be opened again.</span>
+        {{i flame size-5 flex-none }} <span class="font-medium">{{t:paste.burned_notice}}</span>
       </div>
 
       <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="badge badge-primary">{{i shield-check size-4 }} <span>Decrypted in your browser</span></span>
+          <span class="badge badge-primary">{{i shield-check size-4 }} <span>{{t:paste.badge_decrypted}}</span></span>
           <span class="badge">{{i clock size-3.5 }} <span x-text="remaining"></span></span>
-          <span x-show="burned" x-cloak class="badge badge-error">{{i flame size-3.5 }} <span>Burn after reading</span></span>
+          <span x-show="burned" x-cloak class="badge badge-error">{{i flame size-3.5 }} <span>{{t:common.burn_after_reading}}</span></span>
           <span x-show="canColor" x-cloak class="badge">{{i code-xml size-3.5 }} <span x-text="languageLabel"></span></span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" x-show="isMarkdown" x-cloak class="btn btn-md btn-neutral btn-outline" :aria-pressed="previewPressed" @click="togglePreview" title="Show the Markdown rendered, or its source">{{i book-open size-4 }} <span>Preview</span></button>
-          <button type="button" x-show="canColor" x-cloak class="btn btn-md btn-neutral btn-outline" :aria-pressed="colorsPressed" @click="toggleColors" title="Syntax highlighting on or off">{{i palette size-4 }} <span>Highlight</span></button>
-          <button type="button" class="btn btn-md btn-neutral btn-outline" :aria-pressed="wrapPressed" @click="toggleWrap">{{i wrap-text size-4 }} <span>Wrap</span></button>
-          <button type="button" class="btn btn-md btn-neutral btn-outline" :aria-pressed="rawPressed" @click="toggleRaw">{{i code size-4 }} <span>Raw</span></button>
-          <button type="button" x-show="!burned" class="btn btn-md btn-neutral btn-outline" @click="showQr" aria-haspopup="dialog" aria-label="QR code">{{i qr-code size-4 }} <span class="hidden sm:inline">QR code</span></button>
-          <button type="button" class="btn btn-md btn-neutral btn-outline" @click="download">{{i download size-4 }} <span class="hidden sm:inline">Download</span></button>
+          <button type="button" x-show="isMarkdown" x-cloak class="btn btn-md btn-neutral btn-outline" :aria-pressed="previewPressed" @click="togglePreview" title="{{t:paste.preview_title|attr}}">{{i book-open size-4 }} <span>{{t:js.preview}}</span></button>
+          <button type="button" x-show="canColor" x-cloak class="btn btn-md btn-neutral btn-outline" :aria-pressed="colorsPressed" @click="toggleColors" title="{{t:paste.highlight_title|attr}}">{{i palette size-4 }} <span>{{t:paste.highlight}}</span></button>
+          <button type="button" class="btn btn-md btn-neutral btn-outline" :aria-pressed="wrapPressed" @click="toggleWrap">{{i wrap-text size-4 }} <span>{{t:paste.wrap}}</span></button>
+          <button type="button" class="btn btn-md btn-neutral btn-outline" :aria-pressed="rawPressed" @click="toggleRaw">{{i code size-4 }} <span>{{t:paste.raw}}</span></button>
+          <button type="button" x-show="!burned" class="btn btn-md btn-neutral btn-outline" @click="showQr" aria-haspopup="dialog" aria-label="{{t:common.qr_code|attr}}">{{i qr-code size-4 }} <span class="hidden sm:inline">{{t:common.qr_code}}</span></button>
+          <button type="button" class="btn btn-md btn-neutral btn-outline" @click="download">{{i download size-4 }} <span class="hidden sm:inline">{{t:paste.download}}</span></button>
           <button type="button" class="btn btn-md btn-primary btn-solid" @click="copy">
             <span x-show="!copied">{{i copy size-4 }}</span><span x-show="copied" x-cloak>{{i check size-4 }}</span>
-            <span x-text="copyLabel">Copy text</span>
+            <span x-text="copyLabel">{{t:js.copy_text}}</span>
           </button>
         </div>
       </div>
 
       <div class="card card-glow overflow-hidden">
-        <div id="code" x-show="showCode" :class="codeClass" tabindex="0" role="region" aria-label="Paste content"><div class="code-inner"><pre id="code-gutter" class="code-gutter" aria-hidden="true"></pre><pre class="code-content"><code id="code-content" x-show="showPlain"></code><code id="code-hl" class="hljs" x-show="showColored" x-cloak></code></pre></div></div>
+        <div id="code" x-show="showCode" :class="codeClass" tabindex="0" role="region" aria-label="{{t:paste.content_label|attr}}"><div class="code-inner"><pre id="code-gutter" class="code-gutter" aria-hidden="true"></pre><pre class="code-content"><code id="code-content" x-show="showPlain"></code><code id="code-hl" class="hljs" x-show="showColored" x-cloak></code></pre></div></div>
         <p x-show="hasPreviewNote" x-cloak class="border-b border-default bg-muted px-4 py-2 text-sm text-muted" role="status" x-text="previewNote"></p>
-        <div id="md-preview" data-worker="{{asset:md-worker.js}}" x-show="preview" x-cloak class="prose md-preview" role="region" aria-label="Markdown preview"></div>
+        <div id="md-preview" data-worker="{{asset:md-worker.js}}" x-show="preview" x-cloak class="prose md-preview" role="region" aria-label="{{t:paste.md_preview|attr}}"></div>
         <div class="editor-bar">
-          <span><span x-text="linesLabel"></span> · Created <time :datetime="createdISO" x-text="created"></time></span>
-          <button type="button" x-show="!burned" class="inline-flex items-center gap-1.5 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary" @click="clone">{{i copy-plus size-4 }} <span>New paste from this</span></button>
+          <span><span x-text="linesLabel"></span> · {{t:paste.created}} <time :datetime="createdISO" x-text="created"></time></span>
+          <button type="button" x-show="!burned" class="inline-flex items-center gap-1.5 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary" @click="clone">{{i copy-plus size-4 }} <span>{{t:paste.clone}}</span></button>
         </div>
       </div>
     </section>

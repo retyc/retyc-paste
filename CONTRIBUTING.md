@@ -23,7 +23,16 @@ Run `make help` for the available targets. Before pushing: `make lint test`.
 | `:recycle:` / `:art:` | Refactor / structure |
 | `:memo:` | Documentation |
 | `:white_check_mark:` | Tests |
+| `:globe_with_meridians:` | Translations |
 | `:construction_worker:` / `:package:` / `:arrow_up:` | CI / build / dependencies |
+
+## Translations
+
+Translations are welcome: the web interface is translated through `web/src/i18n/<lang>.json` (the
+English `en.json` is the source of truth) and, for the long About and Docs pages, whole-page
+files `web/src/pages/about.<lang>.html` and `docs.<lang>.html`. Keep the `{placeholders}`, HTML tags and
+`{{...}}` markers untouched, and run `cd web && bun test`: it checks the keys and placeholders against
+English. See the Languages section of the README.
 
 ## Pull requests
 

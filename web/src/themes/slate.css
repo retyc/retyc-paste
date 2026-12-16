@@ -1,0 +1,22 @@
+/* slate: Neutral grey-blue accent. Only overrides custom properties; copy this file as a starting point for custom_css_file. */
+:root {
+  --color-cornflower-blue-50: #f8fafc;
+  --color-cornflower-blue-100: #f1f5f9;
+  --color-cornflower-blue-200: #e2e8f0;
+  --color-cornflower-blue-300: #cbd5e1;
+  --color-cornflower-blue-400: #94a3b8;
+  --color-cornflower-blue-500: #64748b;
+  --color-cornflower-blue-600: #475569;
+  --color-cornflower-blue-700: #334155;
+  --color-cornflower-blue-800: #1e293b;
+  --color-cornflower-blue-900: #0f172a;
+  --color-cornflower-blue-950: #020617;
+  --color-jacaranda-400: #94a3b8;
+  --color-jacaranda-500: #475569;
+  --color-jacaranda-600: #1e293b;
+  --band-bg: #141b2b;
+  --band-bg-deep: #0a0e18;
+  --page-light-from: #eef1f5;
+  --page-light-to: #f4f6f9;
+  --page-light-glow: #cbd5e1;
+}

@@ -4,27 +4,27 @@
     <!-- Editor -->
     <section x-show="noResult" class="rise" aria-labelledby="new-title">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 id="new-title" class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">Encrypted text sharing for humans and AI</h1>
-        <span class="badge badge-primary hidden cursor-help sm:inline-flex" title="Encrypted in your browser. The key stays in the link (after the #) and never reaches the server.">
-          {{i shield-check size-4 }} <span>Zero-knowledge</span>
+        <h1 id="new-title" class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl"><!--ui:ai-->{{t:index.h1}}<!--/ui:ai--><!--ui:!ai-->{{t:index.h1_no_ai}}<!--/ui:!ai--></h1>
+        <span class="badge badge-primary hidden cursor-help sm:inline-flex" title="{{t:index.zk_tip|attr}}">
+          {{i shield-check size-4 }} <span>{{t:index.zk}}</span>
         </span>
       </div>
 
       <div class="card card-glow">
         <div class="flex flex-wrap items-center gap-2 rounded-t-xl border-b border-default bg-muted p-2">
-          <label for="title" class="sr-only">Title or file name (optional)</label>
+          <label for="title" class="sr-only">{{t:index.title_label}}</label>
           <input id="title" class="field min-w-0 flex-1 font-mono" x-model="title" @change="refreshPreview" maxlength="256" spellcheck="false" autocomplete="off"
-            :aria-invalid="titleInvalidAttr" aria-describedby="title-error" placeholder="Title or file name (optional), e.g. main.go">
-          <label for="lang" class="sr-only">Syntax highlighting language</label>
-          <select id="lang" class="field w-36 sm:w-56" x-model="language" @change="refreshPreview" title="Syntax highlighting">
-            <option value="" x-text="autoLabel">Auto-detect</option>
+            :aria-invalid="titleInvalidAttr" aria-describedby="title-error" placeholder="{{t:index.title_placeholder|attr}}">
+          <label for="lang" class="sr-only">{{t:index.lang_label}}</label>
+          <select id="lang" class="field w-36 sm:w-56" x-model="language" @change="refreshPreview" title="{{t:index.lang_title|attr}}">
+            <option value="" x-text="autoLabel">{{t:js.auto}}</option>
             <template x-for="l in languages" :key="l.id">
               <option :value="l.id" x-text="l.label"></option>
             </template>
           </select>
-          <button type="button" class="btn btn-md btn-neutral btn-outline hidden sm:inline-flex" @click="togglePreview" :disabled="previewDisabled" title="See the paste as its readers will, before publishing it">
+          <button type="button" class="btn btn-md btn-neutral btn-outline hidden sm:inline-flex" @click="togglePreview" :disabled="previewDisabled" title="{{t:index.preview_title|attr}}">
             <span x-show="editing">{{i eye size-4 }}</span><span x-show="previewing" x-cloak>{{i pencil size-4 }}</span>
-            <span x-text="previewLabel">Preview</span>
+            <span x-text="previewLabel">{{t:js.preview}}</span>
           </button>
           <p id="title-error" x-show="titleInvalid" x-cloak class="w-full px-1 text-sm text-error" role="alert" x-text="titleError"></p>
         </div>
@@ -32,25 +32,25 @@
           <div id="gutter" class="editor-gutter" aria-hidden="true" x-text="gutter">1</div>
           <textarea id="editor" class="editor-text" x-model="text" :maxlength="maxSize" @input="onInput" @scroll="onScroll" @keydown.tab="onTab"
             wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
-            aria-label="Paste content"
-            placeholder="Paste or type your text here. It is encrypted before it leaves your browser."></textarea>
+            aria-label="{{t:index.editor_label|attr}}"
+            placeholder="{{t:index.editor_placeholder|attr}}"></textarea>
         </div>
-        <div x-show="previewing" x-cloak class="editor editor-preview" role="region" aria-label="Preview of the paste">
+        <div x-show="previewing" x-cloak class="editor editor-preview" role="region" aria-label="{{t:index.preview_region|attr}}">
           <div id="preview-code" x-show="showPreviewCode" :class="previewCodeClass" tabindex="0"><div class="code-inner"><pre id="preview-gutter" class="code-gutter" aria-hidden="true"></pre><pre class="code-content"><code id="preview-content" x-show="previewPlain"></code><code id="preview-hl" class="hljs" x-show="previewColored" x-cloak></code></pre></div></div>
           <div id="preview-md" data-worker="{{asset:md-worker.js}}" x-show="previewMarkdown" x-cloak class="prose md-preview" tabindex="0"></div>
         </div>
         <p x-show="hasPreviewNote" x-cloak class="border-t border-default bg-muted px-3 py-2 text-sm text-muted" role="status" x-text="previewNote"></p>
         <div class="editor-bar">
-          <span :class="statsClass" x-text="stats">1 line · 0 B / 128 KB</span>
+          <span :class="statsClass" x-text="stats">{{t:index.stats_default}}</span>
           <span class="hidden items-center gap-3 sm:flex">
-            <span x-text="editorHint">Tab inserts a tab · Shift+Tab leaves the editor</span>
+            <span x-text="editorHint">{{t:js.editor_hint}}</span>
             <span :class="meterClass" aria-hidden="true"><span :style="meterStyle"></span></span>
           </span>
         </div>
 
         <div class="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-[12rem_1fr_auto] lg:items-end">
           <div>
-            <label for="exp" class="label">{{i clock size-3.5 }} <span>Expires</span></label>
+            <label for="exp" class="label">{{i clock size-3.5 }} <span>{{t:index.expires}}</span></label>
             <select id="exp" class="field" x-model="expiration">
               <template x-for="e in expirations" :key="e.value">
                 <option :value="e.value" x-text="e.label"></option>
@@ -58,11 +58,11 @@
             </select>
           </div>
           <div>
-            <label for="pw" class="label">{{i key-round size-3.5 }} <span x-text="pwLabel">Password (optional)</span></label>
+            <label for="pw" class="label">{{i key-round size-3.5 }} <span x-text="pwLabel">{{t:js.pw_optional}}</span></label>
             <div class="relative">
               <input id="pw" class="field pr-10" :type="pwType" x-model="password" autocomplete="new-password" spellcheck="false"
-                placeholder="Extra protection" :placeholder="pwPlaceholder" :aria-required="pwRequiredLabel">
-              <button type="button" class="absolute inset-y-0 right-0 flex items-center px-3 text-dimmed hover:text-default focus-visible:text-primary focus-visible:outline-none" @click="togglePw" aria-label="Show password" :aria-pressed="pwPressed">
+                placeholder="{{t:js.pw_placeholder|attr}}" :placeholder="pwPlaceholder" :aria-required="pwRequiredLabel">
+              <button type="button" class="absolute inset-y-0 right-0 flex items-center px-3 text-dimmed hover:text-default focus-visible:text-primary focus-visible:outline-none" @click="togglePw" aria-label="{{t:index.show_password|attr}}" :aria-pressed="pwPressed">
                 <span x-show="!showPw">{{i eye size-4 }}</span><span x-show="showPw" x-cloak>{{i eye-off size-4 }}</span>
               </button>
             </div>
@@ -70,8 +70,8 @@
           <div class="flex items-center gap-3 sm:col-span-2 lg:col-span-1 lg:pb-1.5">
             <button type="button" id="burn" role="switch" class="switch" :aria-checked="burnLabel" aria-labelledby="burn-label" @click="toggleBurn"><span></span></button>
             <label id="burn-label" for="burn" class="cursor-pointer text-sm leading-tight">
-              <span class="flex items-center gap-1.5 font-medium text-highlighted">{{i flame size-4 }} <span>Burn after reading</span></span>
-              <span class="text-xs text-muted">Deleted on first view</span>
+              <span class="flex items-center gap-1.5 font-medium text-highlighted">{{i flame size-4 }} <span>{{t:common.burn_after_reading}}</span></span>
+              <span class="text-xs text-muted">{{t:index.burn_hint}}</span>
             </label>
           </div>
         </div>
@@ -81,7 +81,7 @@
           <button type="button" class="btn btn-lg btn-primary btn-solid justify-center px-5 sm:order-last" @click="create" :disabled="createDisabled">
             <span x-show="busy" class="animate-spin">{{i loader-circle size-4 }}</span>
             <span x-show="!busy">{{i lock size-4 }}</span>
-            <span x-text="createLabel">Create paste</span>
+            <span x-text="createLabel">{{t:js.create_paste}}</span>
           </button>
           <div class="flex-1 sm:order-2">
             <p x-show="over" x-cloak role="alert" class="alert alert-error">{{i triangle-alert size-4 mt-0.5 flex-none }} <span x-text="tooLargeMessage"></span></p>
@@ -91,16 +91,16 @@
         </div>
       </div>
 
-      <p class="mt-5 text-center text-sm">
-        <a href="/docs#ai" data-open-ai aria-haspopup="dialog" class="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-primary">{{i bot size-4 }} Use it from your AI assistant {{i arrow-right size-3.5 }}</a>
-      </p>
+      <!--ui:ai--><p class="mt-5 text-center text-sm">
+        <a <!--ui:docs-->href="/docs#ai"<!--/ui:docs--><!--ui:!docs-->href="#use-with-ai"<!--/ui:!docs--> data-open-ai aria-haspopup="dialog" class="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-primary">{{i bot size-4 }} {{t:index.ai_link}} {{i arrow-right size-3.5 }}</a>
+      </p><!--/ui:ai-->
 
       <section class="mt-12 border-t border-default pt-8" aria-labelledby="why-title">
-        <h2 id="why-title" class="text-center text-lg font-bold text-highlighted">Why retyc-paste</h2>
+        <h2 id="why-title" class="text-center text-lg font-bold text-highlighted">{{t:index.why_title}}</h2>
         <ul class="mt-5 grid gap-4 text-sm text-muted sm:grid-cols-3">
-          <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i shield-check size-4 text-primary }} Zero-knowledge</strong>Share code, logs and notes securely: text is encrypted in your browser and the key never reaches the server.</li>
-          <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i flame size-4 text-primary }} Burn after reading</strong>Pick an expiry, add a password or make the paste readable only once. No account, no tracking.</li>
-          <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i bot size-4 text-primary }} MCP for AI assistants</strong>Let Claude, ChatGPT, Cursor or VS Code create share links, or use one <code class="font-mono text-xs">curl</code> command. An open-source PrivateBin alternative.</li>
+          <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i shield-check size-4 text-primary }} {{t:index.zk}}</strong>{{t:index.why_zk_text}}</li>
+          <li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i flame size-4 text-primary }} {{t:common.burn_after_reading}}</strong>{{t:index.why_burn_text}}</li>
+          <!--ui:ai--><li class="rounded-lg border border-default bg-default p-4"><strong class="mb-1 flex items-center gap-1.5 font-medium text-highlighted">{{i bot size-4 text-primary }} {{t:index.why_mcp_title}}</strong>{{t:index.why_mcp_text}}</li><!--/ui:ai-->
         </ul>
       </section>
     </section>
@@ -111,45 +111,45 @@
         <div class="flex items-start gap-4">
           <span class="flex size-11 flex-none items-center justify-center rounded-full bg-success/10 text-success">{{i check size-6 }}</span>
           <div>
-            <h2 id="done-title" class="text-2xl font-bold tracking-tight text-highlighted">Paste created</h2>
-            <p class="mt-1 text-muted">Share this link. Only people who have it can read the paste.</p>
+            <h2 id="done-title" class="text-2xl font-bold tracking-tight text-highlighted">{{t:index.done_title}}</h2>
+            <p class="mt-1 text-muted">{{t:index.done_text}}</p>
           </div>
         </div>
 
-        <label for="share" class="label mt-6">{{i link size-3.5 }} <span>Share link</span></label>
+        <label for="share" class="label mt-6">{{i link size-3.5 }} <span>{{t:index.share_link}}</span></label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <input id="share" class="field font-mono" readonly :value="resultUrl" @focus="selectAll">
           <div class="flex gap-2">
             <button type="button" class="btn btn-lg btn-primary btn-solid" @click="copyLink">
               <span x-show="!copied">{{i copy size-4 }}</span><span x-show="copied" x-cloak>{{i check size-4 }}</span>
-              <span x-text="copyLabel">Copy</span>
+              <span x-text="copyLabel">{{t:js.copy}}</span>
             </button>
-            <a class="btn btn-lg btn-neutral btn-outline" :href="resultHref" target="_blank" rel="noopener">{{i external-link size-4 }} <span>Open</span></a>
-            <button type="button" class="btn btn-lg btn-neutral btn-outline" @click="showQr" :disabled="deleted" aria-haspopup="dialog">{{i qr-code size-4 }} <span>QR code</span></button>
+            <a class="btn btn-lg btn-neutral btn-outline" :href="resultHref" target="_blank" rel="noopener">{{i external-link size-4 }} <span>{{t:index.open}}</span></a>
+            <button type="button" class="btn btn-lg btn-neutral btn-outline" @click="showQr" :disabled="deleted" aria-haspopup="dialog">{{i qr-code size-4 }} <span>{{t:common.qr_code}}</span></button>
           </div>
         </div>
         <p x-show="shareHint" x-cloak class="alert alert-info mt-4" x-text="shareHint"></p>
         <p class="mt-2 text-xs text-muted"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd></p>
 
         <div class="mt-8 rounded-lg border border-default bg-muted p-4">
-          <label for="token" class="label">{{i trash-2 size-3.5 }} <span>Delete token</span></label>
+          <label for="token" class="label">{{i trash-2 size-3.5 }} <span>{{t:index.delete_token}}</span></label>
           <div class="flex flex-col gap-2 sm:flex-row">
             <input id="token" class="field font-mono" readonly :value="resultToken" @focus="selectAll">
             <div class="flex gap-2">
               <button type="button" class="btn btn-lg btn-neutral btn-outline" @click="copyToken">
                 <span x-show="!tokenCopied">{{i copy size-4 }}</span><span x-show="tokenCopied" x-cloak>{{i check size-4 }}</span>
-                <span>Copy</span>
+                <span>{{t:js.copy}}</span>
               </button>
-              <button type="button" class="btn btn-lg btn-error btn-soft" @click="remove" :disabled="deleted">{{i trash-2 size-4 }} <span>Delete now</span></button>
+              <button type="button" class="btn btn-lg btn-error btn-soft" @click="remove" :disabled="deleted">{{i trash-2 size-4 }} <span>{{t:index.delete_now}}</span></button>
             </div>
           </div>
-          <p class="mt-2 text-xs text-muted">Shown once. Keep it if you want to delete this paste early.</p>
-          <p x-show="deleted" x-cloak class="alert alert-ok mt-3">{{i check size-4 mt-0.5 flex-none }} <span>Paste deleted from the server.</span></p>
+          <p class="mt-2 text-xs text-muted">{{t:index.token_hint}}</p>
+          <p x-show="deleted" x-cloak class="alert alert-ok mt-3">{{i check size-4 mt-0.5 flex-none }} <span>{{t:index.deleted}}</span></p>
           <p x-show="error" x-cloak role="alert" class="alert alert-error mt-3" x-text="error"></p>
         </div>
 
         <div class="mt-6">
-          <button type="button" class="btn btn-lg btn-neutral btn-soft" @click="reset">{{i plus size-4 }} <span>New paste</span></button>
+          <button type="button" class="btn btn-lg btn-neutral btn-soft" @click="reset">{{i plus size-4 }} <span>{{t:index.new_paste}}</span></button>
         </div>
       </div>
     </section>

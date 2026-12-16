@@ -6,7 +6,7 @@
 import { getConfig } from "./api";
 import { MAX_TITLE_BYTES, validLanguage, validTitle } from "./crypto";
 import { DEFAULT_CONFIG, expirationChoices, publish } from "./publish";
-import { errorMessage, hasCrypto, MSG_NO_CRYPTO } from "./util";
+import { errorMessage, hasCrypto, msgNoCrypto } from "./util";
 
 export interface ToolAnnotations {
   readOnlyHint?: boolean;
@@ -148,7 +148,7 @@ export function createPasteTool(origin: string, cfg = DEFAULT_CONFIG): ModelCont
     },
     annotations: { readOnlyHint: false, consequentialHint: true },
     execute: tracked(async (input) => {
-      if (!hasCrypto()) return { error: MSG_NO_CRYPTO };
+      if (!hasCrypto()) return { error: msgNoCrypto() };
       const { text, expires_in = def, burn_after_reading = false, password = "", title = "", language = "" } = input;
       if (typeof text !== "string" || text.trim() === "") return { error: "text must be a non-empty string." };
       if (typeof expires_in !== "string" || !list.includes(expires_in))

@@ -60,6 +60,7 @@ its own domain.
 - QR code of the share link, generated in the browser (the key never leaves it), to hand a paste to a phone.
 - Optional title and language, encrypted with the text: syntax highlighting (detected
   when not given), coloured diffs and a Markdown preview, all rendered in the browser.
+- Web UI in English and French, picked from the browser's language (see [Languages](#languages)).
 - Preview before publishing: see the paste as its readers will, before it is encrypted and sent.
 - Local filesystem or any S3-compatible storage (AWS, RustFS, Garage, Ceph, Scaleway, OVH...).
 - REST API, CLI (`create`, `get`), MCP server (hosted or local over stdio) and a zero-knowledge
@@ -148,6 +149,20 @@ Precedence: flags > environment (`RETYC_PASTE_*`) > optional YAML file (`--confi
 | `RETYC_PASTE_WEBMCP_ORIGIN_TRIAL` | | Comma-separated [Origin Trial](https://developer.chrome.com/docs/web-platform/origin-trials) tokens for WebMCP, sent as `Origin-Trial` headers on HTML pages |
 | `RETYC_PASTE_CSP` | strict same-origin policy | Full `Content-Security-Policy` header sent on every response. Every origin added can read decrypted pastes and keys: keep the default unless you trust it. |
 | `RETYC_PASTE_HEAD_HTML_FILE` | | Path of a file (e.g. a mounted volume or ConfigMap) whose content is added as is to the `<head>` of every HTML page: one or several `<script defer src="…"></script>` tags. Read once at startup. `RETYC_PASTE_CSP` still applies: inline scripts are refused by the default policy, and external origins must be allowed there. A script added this way runs in the page and can read keys and decrypted pastes: only use an origin you trust. |
+| `RETYC_PASTE_SITE_NAME` | `retyc-paste` | Name of the site: header, page titles, social cards, web manifest. See [Customisation](#customisation) |
+| `RETYC_PASTE_FOOTER_TEXT` | `retyc-paste — an open-source project by` | Footer text (plain text) |
+| `RETYC_PASTE_FOOTER_LINK_TEXT` | `Retyc` | Footer link label; no link when empty (set it from the YAML file or a flag, an empty environment variable counts as unset) |
+| `RETYC_PASTE_FOOTER_LINK_URL` | `https://retyc.com/` | Footer link target (absolute `http(s)` URL); no link when empty |
+| `RETYC_PASTE_BRANDING_DIR` | | Directory whose files replace the built-in logo, icons and social image (`logo.png`, `logo.svg`, `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og.png`) |
+| `RETYC_PASTE_THEME` | `retyc` | Colour preset: `retyc`, `emerald`, `violet`, `amber` or `slate` |
+| `RETYC_PASTE_PRIMARY_COLOR` | | Brand colour (`#rrggbb` or `#rgb`): generates the primary shade scale, the page background and the browser theme colour; empty keeps the theme preset |
+| `RETYC_PASTE_SECONDARY_COLOR` | | Secondary colour (`#rrggbb` or `#rgb`), same principle |
+| `RETYC_PASTE_LOGO_FILE` | | Logo image (PNG, SVG, JPEG or WebP, at most 2 MiB): header logo and, unless `branding_dir` has one, favicon; wins over a logo in `branding_dir` |
+| `RETYC_PASTE_CUSTOM_CSS_FILE` | | Stylesheet (at most 256 KiB) served after the theme: override the CSS variables for a custom palette |
+| `RETYC_PASTE_DEFAULT_COLOR_SCHEME` | `dark` | `dark`, `light` or `system`; a visitor's own choice wins |
+| `RETYC_PASTE_DEFAULT_LANGUAGE` | `en` | Interface language when the visitor's browser asks for none of the enabled ones (see [Languages](#languages)) |
+| `RETYC_PASTE_LANGUAGES` | all | Comma-separated enabled languages (must include the default one), for example `en,fr` |
+| `RETYC_PASTE_UI_HIDE` | | Comma-separated elements to hide: `ai`, `about`, `docs`, `github`, `version`, `theme_toggle`, `language_picker`, `footer` |
 | `RETYC_PASTE_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. `debug` adds the `client` (rate-limited address) and `peer` addresses to the request log, to check the reverse proxy setup; they are never logged otherwise |
 | `RETYC_PASTE_LOG_FORMAT` | `text` | `text` or `json` |
 
@@ -159,6 +174,86 @@ The proxy must set `X-Forwarded-For` itself (nginx: `proxy_set_header X-Forwarde
 $proxy_add_x_forwarded_for;`): it takes precedence over `X-Real-IP`, so a proxy that only sets
 `X-Real-IP` and passes the client's own `X-Forwarded-For` through lets clients choose their address.
 Limits are per IPv4 address or IPv6 /64; an IPv6 /48 as a whole gets 8 times the per-client budget.
+
+### Customisation
+
+Branding, colours and visible elements are configuration only: no code change, no rebuild, the
+same binary and container image. A YAML file (`--config`) is the easiest way to set them:
+
+```yaml
+site_name: Acme Paste
+footer_text: Run by the Acme platform team
+footer_link_text: Status page
+footer_link_url: https://status.acme.example/
+theme: emerald                  # retyc, emerald, violet, amber, slate
+default_color_scheme: system    # dark (default), light, system
+branding_dir: /etc/retyc-paste/branding
+custom_css_file: /etc/retyc-paste/custom.css
+ui_hide: [github, version, docs, about]
+```
+
+The two things most people want, their colours and their logo, need no CSS and no directory:
+
+```yaml
+site_name: Acme Paste
+logo_file: /etc/retyc-paste/logo.svg   # PNG, SVG, JPEG or WebP, up to 2 MiB
+primary_color: "#0f766e"               # #rrggbb or #rgb; secondary_color works the same way
+ui_hide: [github, about]
+```
+
+- `primary_color` and `secondary_color` generate the whole 50 to 950 shade scale (and the page
+  background, the browser `theme-color`) from one colour, in OKLCH, so contrast stays usable in light
+  and dark mode: a light colour gets a darker step 600 for text. They are served as
+  `/assets/colors-<hash>.css` after the theme and before `custom_css_file`, so a custom stylesheet
+  still wins. An invalid colour stops the startup.
+- `logo_file` is the header logo (desktop and mobile, both colour schemes), served at `/logo.<ext>`,
+  and the favicon too unless `branding_dir` has a `favicon.svg` or `favicon.ico`. It takes precedence
+  over a `logo.png`/`logo.svg` of `branding_dir`.
+
+- `branding_dir` replaces the built-in files of the same name (only the names listed above are
+  read, other files are ignored with a warning). A `logo.svg` is used in the header instead of `logo.png` (`logo_file` wins over both).
+- `theme` presets only override CSS custom properties. For a fully custom look, put the same
+  variables in `custom_css_file` (served as `/assets/custom-<hash>.css` after the theme), for example:
+
+  ```css
+  :root {
+    --color-cornflower-blue-400: #f472b6; /* primary, dark mode */
+    --color-cornflower-blue-600: #be185d; /* primary, light mode and gradients */
+    --band-bg: #2a0f1d;                   /* dark header and gradient start */
+    --band-bg-deep: #14060e;
+  }
+  ```
+
+  The presets in [`web/src/themes`](web/src/themes) list every variable they set (the whole
+  `--color-cornflower-blue-*` primary palette, `--color-jacaranda-*`, the page gradient).
+- `ui_hide` removes the elements entirely: `about` and `docs` also make their page answer 404 and
+  drop it from the sitemap; `ai` hides the "Use with AI" button and dialog, the AI promo blocks
+  and the in-page WebMCP tools (the hosted `/mcp` endpoint is governed by `RETYC_PASTE_MCP_ENABLED`).
+- The site name appears in the interface, titles and manifest; the long explanatory texts of the
+  About and Docs pages still describe retyc-paste.
+
+### Languages
+
+The web interface (pages, texts, `<title>` and social cards) is translated at build time and every
+language is a static, crawlable page. English and French are included. For each page request the
+server picks the language from, in order:
+
+1. the `?lang=fr` query parameter,
+2. the `lang` cookie, set by the language picker in the header,
+3. the browser's `Accept-Language` header (quality values are honoured, `fr-CA` matches `fr`),
+4. `RETYC_PASTE_DEFAULT_LANGUAGE` (`en` unless you change it).
+
+Only enabled languages count (`RETYC_PASTE_LANGUAGES`, all by default). The response carries
+`Content-Language` and `Vary: Accept-Language, Cookie`, and the pages link their translations with
+`hreflang` alternates. The picker disappears when a single language is enabled, or with
+`ui_hide: [language_picker]`. Your own `site_name` and a custom `footer_text` are shown as is in every
+language; the default footer text is translated.
+
+To add a language, copy `web/src/i18n/en.json` to `web/src/i18n/<lang>.json` (a two or three letter
+code), translate the values (keep the `{placeholders}` and the HTML tags), set `meta.name` to the
+language's own name, translate `web/src/pages/about.html` and `docs.html` to `about.<lang>.html` and
+`docs.<lang>.html`, then rebuild (`make build`). `bun test` checks that a catalog has the same keys and
+placeholders as the English one; a missing key falls back to English with a build warning.
 
 ### Health probes and metrics
 

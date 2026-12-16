@@ -1,6 +1,7 @@
 import { createPaste, type Config } from "./api";
 import { b64uEncode, encrypt, newKey } from "./crypto";
 import { buildShareUrl } from "./pure";
+import { t } from "./i18n";
 import { fmtBytes } from "./util";
 
 export interface Published {
@@ -22,7 +23,7 @@ export const DEFAULT_CONFIG: Config = {
 
 const encoder = new TextEncoder();
 
-export const tooLargeMessage = (maxSize: number) => `This paste is too large: the limit is ${fmtBytes(maxSize)}.`;
+export const tooLargeMessage = (maxSize: number) => t("js.too_large", { limit: fmtBytes(maxSize) });
 
 /** Selectable expirations ("never" appended when allowed) and the default one. */
 export function expirationChoices(cfg: Config): { list: string[]; def: string } {

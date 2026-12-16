@@ -1,0 +1,22 @@
+/* violet: Purple accent. Only overrides custom properties; copy this file as a starting point for custom_css_file. */
+:root {
+  --color-cornflower-blue-50: #f5f3ff;
+  --color-cornflower-blue-100: #ede9fe;
+  --color-cornflower-blue-200: #ddd6fe;
+  --color-cornflower-blue-300: #c4b5fd;
+  --color-cornflower-blue-400: #a78bfa;
+  --color-cornflower-blue-500: #8b5cf6;
+  --color-cornflower-blue-600: #7c3aed;
+  --color-cornflower-blue-700: #6d28d9;
+  --color-cornflower-blue-800: #5b21b6;
+  --color-cornflower-blue-900: #4c1d95;
+  --color-cornflower-blue-950: #2e1065;
+  --color-jacaranda-400: #e879f9;
+  --color-jacaranda-500: #a21caf;
+  --color-jacaranda-600: #701a75;
+  --band-bg: #1a1336;
+  --band-bg-deep: #0d0922;
+  --page-light-from: #f1eefd;
+  --page-light-to: #f7f5fc;
+  --page-light-glow: #e9d5ff;
+}

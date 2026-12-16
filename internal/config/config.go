@@ -34,6 +34,23 @@ const DefaultCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img
 // maxHeadHTML bounds head_html_file: it is copied into every HTML page.
 const maxHeadHTML = 64 << 10
 
+// maxCustomCSS bounds custom_css_file: it is held in memory and served as is.
+const maxCustomCSS = 256 << 10
+
+// Defaults of the branding keys.
+const (
+	DefaultSiteName   = "retyc-paste"
+	DefaultTheme      = "retyc"
+	DefaultLanguage   = "en"
+	DefaultFooterText = "retyc-paste — an open-source project by"
+)
+
+// ColorSchemes lists the accepted values of default_color_scheme.
+var ColorSchemes = []string{"dark", "light", "system"}
+
+// UIFeatures lists the accepted values of ui_hide.
+var UIFeatures = []string{"ai", "about", "docs", "github", "version", "theme_toggle", "language_picker", "footer"}
+
 // Never is the expiration label for pastes that never expire.
 const Never = "never"
 
@@ -97,9 +114,26 @@ type Config struct {
 	WebMCPOriginTrial     []string // Origin-Trial header tokens on HTML pages (WebMCP)
 	CSP                   string   // Content-Security-Policy header on every response
 	HeadHTML              string   // raw HTML added to the <head> of HTML pages, read from head_html_file ("" disables)
+	SiteName              string   // branding name (header, titles, manifest...)
+	FooterText            string   // footer sentence (plain text)
+	FooterLinkText        string   // footer link label (empty label or URL: no link)
+	FooterLinkURL         string   // footer link target, absolute http(s) URL
+	BrandingDir           string   // directory of files overriding the built-in root images ("" disables)
+	Theme                 string   // built-in colour preset name; checked against the build by the server
+	PrimaryColor          string   // primary brand colour as #rrggbb ("" keeps the theme colours)
+	SecondaryColor        string   // secondary brand colour as #rrggbb ("" keeps the theme colours)
+	Logo                  *Logo    // image of logo_file (nil disables)
+	CustomCSS             string   // operator stylesheet, read from custom_css_file ("" disables)
+	ColorScheme           string   // default colour scheme: dark, light or system
+	UIHide                []string // hidden UI elements, a subset of UIFeatures
+	DefaultLanguage       string   // language used when the visitor expresses no preference; checked against the build by the server
+	Languages             []string // enabled languages, empty for all of the build; includes DefaultLanguage
 	LogLevel              slog.Level
 	LogFormat             string // "text" or "json"
 }
+
+// Hides reports whether the UI element feature is hidden (ui_hide).
+func (c *Config) Hides(feature string) bool { return slices.Contains(c.UIHide, feature) }
 
 // Lookup returns the duration for an expiration label. ok is false for unknown
 // labels; "never" yields 0 when allowed.
@@ -166,6 +200,20 @@ var keys = []key{
 	{"webmcp_origin_trial", "", "comma-separated WebMCP Origin Trial tokens, sent as Origin-Trial headers on HTML pages"},
 	{"csp", DefaultCSP, "Content-Security-Policy header sent on every response"},
 	{"head_html_file", "", "file whose content is added as is to the <head> of every HTML page, e.g. <script defer src=...></script> tags"},
+	{"site_name", DefaultSiteName, "site name shown in the header, page titles, social cards and web manifest"},
+	{"footer_text", DefaultFooterText, "footer text (plain text)"},
+	{"footer_link_text", "Retyc", "footer link label (empty: no link)"},
+	{"footer_link_url", "https://retyc.com/", "footer link URL, absolute http(s) (empty: no link)"},
+	{"branding_dir", "", "directory whose files (logo.png, logo.svg, favicon.svg, favicon.ico, apple-touch-icon.png, icon-192.png, icon-512.png, og.png) replace the built-in ones"},
+	{"theme", DefaultTheme, "built-in colour preset: retyc, emerald, violet, amber or slate"},
+	{"primary_color", "", "primary colour (#rrggbb or #rgb): the shade scale and the page background are generated from it (empty: theme colours)"},
+	{"secondary_color", "", "secondary colour (#rrggbb or #rgb), same principle"},
+	{"logo_file", "", "logo image (PNG, SVG, JPEG or WebP, at most 2 MiB): header logo, and favicon unless branding_dir has one"},
+	{"custom_css_file", "", "stylesheet served after the theme, to override its CSS variables or restyle the pages"},
+	{"default_color_scheme", "dark", "colour scheme before the visitor picks one: dark, light or system"},
+	{"default_language", DefaultLanguage, "web UI language when the visitor expresses no (supported) preference"},
+	{"languages", "", "comma-separated web UI languages to offer (default: all of the build; must include default_language)"},
+	{"ui_hide", "", "comma-separated UI elements to hide: " + strings.Join(UIFeatures, ", ")},
 	{"log_level", "info", "log level: debug, info, warn, error"},
 	{"log_format", "text", "log format: text or json"},
 }
@@ -448,6 +496,104 @@ func Parse(raw map[string]string) (*Config, error) {
 			c.HeadHTML = strings.TrimSpace(string(data))
 		}
 	}
+	c.SiteName = get("site_name")
+	if n := utf8.RuneCountInString(c.SiteName); n < 1 || n > 64 || hasControl(c.SiteName) {
+		fail("site_name", errors.New("must be 1 to 64 characters without control characters"))
+	}
+	c.FooterText = get("footer_text")
+	if utf8.RuneCountInString(c.FooterText) > 200 || hasControl(c.FooterText) {
+		fail("footer_text", errors.New("must be at most 200 characters without control characters"))
+	}
+	c.FooterLinkText, c.FooterLinkURL = get("footer_link_text"), get("footer_link_url")
+	if utf8.RuneCountInString(c.FooterLinkText) > 100 || hasControl(c.FooterLinkText) {
+		fail("footer_link_text", errors.New("must be at most 100 characters without control characters"))
+	}
+	if c.FooterLinkURL != "" {
+		u, err := url.Parse(c.FooterLinkURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || hasControl(c.FooterLinkURL) {
+			fail("footer_link_url", fmt.Errorf("must be an absolute http(s) URL, got %q", c.FooterLinkURL))
+		}
+	}
+	if v := get("branding_dir"); v != "" {
+		if fi, err := os.Stat(v); err != nil {
+			fail("branding_dir", err)
+		} else if !fi.IsDir() {
+			fail("branding_dir", fmt.Errorf("%s is not a directory", v))
+		} else {
+			c.BrandingDir = v
+		}
+	}
+	c.Theme = strings.ToLower(get("theme"))
+	if c.Theme == "" || strings.Trim(c.Theme, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+		fail("theme", fmt.Errorf("invalid theme name %q", c.Theme))
+	}
+	for _, k := range []string{"primary_color", "secondary_color"} {
+		v := get(k)
+		if v == "" {
+			continue
+		}
+		hex, err := hexColor(v)
+		if err != nil {
+			fail(k, err)
+			continue
+		}
+		if k == "primary_color" {
+			c.PrimaryColor = hex
+		} else {
+			c.SecondaryColor = hex
+		}
+	}
+	if v := get("logo_file"); v != "" {
+		logo, err := ReadLogo(v)
+		if err != nil {
+			fail("logo_file", err)
+		}
+		c.Logo = logo
+	}
+	if v := get("custom_css_file"); v != "" {
+		switch data, err := os.ReadFile(v); { //nolint:gosec // operator-supplied path
+		case err != nil:
+			fail("custom_css_file", err)
+		case len(data) > maxCustomCSS:
+			fail("custom_css_file", fmt.Errorf("%s is larger than %d bytes", v, maxCustomCSS))
+		case !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0:
+			fail("custom_css_file", fmt.Errorf("%s is not UTF-8 text", v))
+		default:
+			c.CustomCSS = strings.TrimSpace(string(data))
+		}
+	}
+	c.ColorScheme = strings.ToLower(get("default_color_scheme"))
+	if !slices.Contains(ColorSchemes, c.ColorScheme) {
+		fail("default_color_scheme", fmt.Errorf("must be one of %s, got %q", strings.Join(ColorSchemes, ", "), c.ColorScheme))
+	}
+	for part := range strings.SplitSeq(strings.ToLower(get("ui_hide")), ",") {
+		part = strings.TrimSpace(part)
+		switch {
+		case part == "":
+		case !slices.Contains(UIFeatures, part):
+			fail("ui_hide", fmt.Errorf("unknown element %q (want %s)", part, strings.Join(UIFeatures, ", ")))
+		case !slices.Contains(c.UIHide, part):
+			c.UIHide = append(c.UIHide, part)
+		}
+	}
+	slices.Sort(c.UIHide)
+	c.DefaultLanguage = strings.ToLower(get("default_language"))
+	if !validLanguage(c.DefaultLanguage) {
+		fail("default_language", fmt.Errorf("invalid language code %q", c.DefaultLanguage))
+	}
+	for part := range strings.SplitSeq(strings.ToLower(get("languages")), ",") {
+		part = strings.TrimSpace(part)
+		switch {
+		case part == "":
+		case !validLanguage(part):
+			fail("languages", fmt.Errorf("invalid language code %q", part))
+		case !slices.Contains(c.Languages, part):
+			c.Languages = append(c.Languages, part)
+		}
+	}
+	if len(c.Languages) > 0 && !slices.Contains(c.Languages, c.DefaultLanguage) {
+		fail("languages", fmt.Errorf("must include default_language %q", c.DefaultLanguage))
+	}
 	if err := c.LogLevel.UnmarshalText([]byte(get("log_level"))); err != nil {
 		fail("log_level", fmt.Errorf("invalid level %q", get("log_level")))
 	}
@@ -458,6 +604,15 @@ func Parse(raw map[string]string) (*Config, error) {
 		return nil, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
 	return c, nil
+}
+
+// validLanguage reports whether s looks like a language code (two or three lowercase letters).
+func validLanguage(s string) bool {
+	return len(s) >= 2 && len(s) <= 3 && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz") == ""
+}
+
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
 
 func parsePurgeInterval(s string) (time.Duration, error) {

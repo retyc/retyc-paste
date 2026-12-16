@@ -15,6 +15,10 @@ Module `github.com/retyc/retyc-paste`, licence AGPL-3.0. Public instance: **http
   `pkg/client` (zero-knowledge Go client), `cmd/retyc-paste` (serve, purge, mcp, create, get, openapi).
 - `web/`: pages `src/pages`, partials `src/partials` (incl. global `ai-dialog`), TS `src/ts`
   (`webmcp.ts` = W3C WebMCP tools), build `scripts/build.ts` → `web/dist` (gitignored, embedded).
+  Colour presets in `src/themes/<name>.css` (custom properties only; the build writes `dist/themes.json`).
+  Branding config (name, footer, theme, `ui_hide`...) is applied at startup by `internal/server/static.go`
+  from `%%PLACEHOLDERS%%` and `<!--ui:name-->…<!--/ui:name-->` markers written in the sources.
+  Languages: catalogs in `src/i18n`, pages under `dist/i18n/<lang>/`, `dist/locales.json`.
 - `js/`: bun workspace of npm packages: `client` (`@retyc/paste`, zero-knowledge JS client, no deps).
   Released by tagging `js/vX.Y.Z` (`.github/workflows/release-js.yml`): npm trusted publishing (OIDC,
   no token), the only place the npm CLI is used (bun cannot do OIDC). Bump with `cd js && bun run bump
@@ -23,7 +27,11 @@ Module `github.com/retyc/retyc-paste`, licence AGPL-3.0. Public instance: **http
 ## Rules
 
 - **bun only, never Node / npm / npx** (`bunx` is fine).
-- Website text **English only**, written in the HTML (crawlable), semantic, one `h1` per page.
+- Website text: English is the source, in `web/src/i18n/en.json` (short strings, `{{t:key}}` in the templates,
+  `t("js.key")` in TS) and in `pages/about.html`/`docs.html` (long prose); translations are
+  `web/src/i18n/<lang>.json` and `pages/<name>.<lang>.html`. The build renders every page per language
+  as static, crawlable, semantic HTML (one `h1` per page); the server only negotiates (`internal/server/lang.go`).
+  Never hardcode user-visible text in templates or TS.
   Feature `paste.retyc.com` in examples; `paste.example.com` only means "your self-hosted domain".
   Absolute URLs in static files use the `%%ORIGIN%%` placeholder (replaced with `PUBLIC_URL` at startup).
 - Strict CSP: no inline script/style, never `innerHTML` with paste data. Alpine is the **CSP build**:

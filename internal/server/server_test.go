@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +41,14 @@ type env struct {
 
 func newEnv(t *testing.T, mutate func(*config.Config), static fstest.MapFS) *env {
 	t.Helper()
+	if static == nil {
+		return newEnvFS(t, mutate, nil)
+	}
+	return newEnvFS(t, mutate, static)
+}
+
+func newEnvFS(t *testing.T, mutate func(*config.Config), static fs.FS) *env {
+	t.Helper()
 	cfg := config.Default()
 	cfg.RateCreate = config.Rate{} // unlimited unless a test enables it
 	cfg.RateRead = config.Rate{}
@@ -57,11 +66,7 @@ func newEnv(t *testing.T, mutate func(*config.Config), static fstest.MapFS) *env
 	now := time.Now()
 	e := &env{svc: svc, store: st, metrics: m, clock: &now}
 	svc.SetClock(func() time.Time { return *e.clock })
-	var fsys fstest.MapFS
-	if static != nil {
-		fsys = static
-	}
-	srv, err := New(svc, Options{Version: "1.2.3", Static: fsys, Metrics: e.metrics})
+	srv, err := New(svc, Options{Version: "1.2.3", Static: static, Metrics: e.metrics})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -700,7 +705,7 @@ func TestStatic(t *testing.T) {
 		{"/assets/missing.js", "", 404, "<html>404</html>", cachePage, ""},
 		{"/nope", "", 404, "<html>404</html>", cachePage, ""},
 		{"/.gitkeep", "", 404, "<html>404</html>", cachePage, ""},
-		{"/index.html", "", 200, "<html>index</html>", cacheRootFile, ""},
+		{"/index.html", "", 200, "<html>index</html>", cachePage, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path+" "+tt.ae, func(t *testing.T) {

@@ -1,0 +1,22 @@
+/* emerald: Green accent. Only overrides custom properties; copy this file as a starting point for custom_css_file. */
+:root {
+  --color-cornflower-blue-50: #ecfdf5;
+  --color-cornflower-blue-100: #d1fae5;
+  --color-cornflower-blue-200: #a7f3d0;
+  --color-cornflower-blue-300: #6ee7b7;
+  --color-cornflower-blue-400: #34d399;
+  --color-cornflower-blue-500: #10b981;
+  --color-cornflower-blue-600: #047857;
+  --color-cornflower-blue-700: #047857;
+  --color-cornflower-blue-800: #065f46;
+  --color-cornflower-blue-900: #064e3b;
+  --color-cornflower-blue-950: #022c22;
+  --color-jacaranda-400: #14b8a6;
+  --color-jacaranda-500: #0f766e;
+  --color-jacaranda-600: #134e4a;
+  --band-bg: #0f2a24;
+  --band-bg-deep: #08150f;
+  --page-light-from: #ecf8f3;
+  --page-light-to: #f4faf7;
+  --page-light-glow: #a7f3d0;
+}

@@ -1,37 +1,45 @@
 <header class="site-header" x-data="siteNav" @click.outside="close" @keydown.escape.window="close">
   <div>
-    <a href="/" class="brand" aria-label="retyc-paste">
-      <img src="/logo.png" width="36" height="36" alt="">
-      <span>retyc<span class="text-primary">-paste</span></span>
+    <a href="/" class="brand" aria-label="%%SITE_NAME%%">
+      <img src="%%LOGO_SRC%%" width="36" height="36" alt="">
+      <span>%%SITE_BRAND%%</span>
     </a>
-    <nav class="flex items-center gap-1" aria-label="Main">
-      <button type="button" class="btn btn-sm btn-primary btn-solid gap-1.5 me-1" data-open-ai aria-haspopup="dialog" aria-controls="ai-dialog" aria-label="Use with AI">{{i bot size-4 }}<span class="hidden sm:inline">Use with AI</span></button>
-      <a href="/about" class="nav-link">About</a>
-      <a href="/docs" class="nav-link">Docs</a>
-      <a href="https://github.com/retyc/retyc-paste" class="btn btn-md btn-neutral btn-ghost btn-square max-sm:hidden" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">{{i si:github size-5 }}</a>
-      <span class="max-sm:hidden" x-data="themeToggle">
-        <button type="button" class="btn btn-md btn-neutral btn-ghost btn-square" @click="toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+    <nav class="flex items-center gap-1" aria-label="{{t:header.nav_main|attr}}">
+      <!--ui:ai--><button type="button" class="btn btn-sm btn-primary btn-solid gap-1.5 me-1" data-open-ai aria-haspopup="dialog" aria-controls="ai-dialog" aria-label="{{t:header.ai|attr}}">{{i bot size-4 }}<span class="hidden sm:inline">{{t:header.ai}}</span></button><!--/ui:ai-->
+      <!--ui:about--><a href="/about" class="nav-link">{{t:header.about}}</a><!--/ui:about-->
+      <!--ui:docs--><a href="/docs" class="nav-link">{{t:header.docs}}</a><!--/ui:docs-->
+      <!--ui:github--><a href="https://github.com/retyc/retyc-paste" class="btn btn-md btn-neutral btn-ghost btn-square max-sm:hidden" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">{{i si:github size-5 }}</a><!--/ui:github-->
+      <!--ui:language_picker--><span class="max-sm:hidden" x-data="langPicker">
+        <label for="lang-picker" class="sr-only">{{t:header.language}}</label>
+        <select id="lang-picker" class="field w-auto py-1.5" x-ref="select" @change="change">%%LANG_OPTIONS%%</select>
+      </span><!--/ui:language_picker-->
+      <!--ui:theme_toggle--><span class="max-sm:hidden" x-data="themeToggle">
+        <button type="button" class="btn btn-md btn-neutral btn-ghost btn-square" @click="toggle" aria-label="{{t:header.toggle_theme|attr}}" title="{{t:header.toggle_theme|attr}}">
           <span class="hidden dark:inline-flex">{{i sun size-5 }}</span>
           <span class="inline-flex dark:hidden">{{i moon size-5 }}</span>
         </button>
-      </span>
-      <button type="button" class="btn btn-md btn-neutral btn-ghost btn-square sm:hidden" @click="toggle" :aria-expanded="expanded" aria-controls="mobile-menu" aria-label="Menu" title="Menu">
+      </span><!--/ui:theme_toggle-->
+      <button type="button" class="btn btn-md btn-neutral btn-ghost btn-square sm:hidden" @click="toggle" :aria-expanded="expanded" aria-controls="mobile-menu" aria-label="{{t:header.menu|attr}}" title="{{t:header.menu|attr}}">
         <span class="inline-flex" x-show="isClosed">{{i menu size-5 }}</span>
         <span class="inline-flex" x-show="open" x-cloak>{{i x size-5 }}</span>
       </button>
     </nav>
   </div>
-  <nav id="mobile-menu" class="mobile-menu" x-show="open" x-cloak aria-label="Pages">
+  <nav id="mobile-menu" class="mobile-menu" x-show="open" x-cloak aria-label="{{t:header.nav_pages|attr}}">
     <ul>
-      <li><a href="/about" class="mobile-menu-item">{{i info size-5 }} About</a></li>
-      <li><a href="/docs" class="mobile-menu-item">{{i book-open size-5 }} Docs</a></li>
-      <li><a href="https://github.com/retyc/retyc-paste" class="mobile-menu-item" target="_blank" rel="noopener">{{i si:github size-5 }} GitHub {{i external-link size-4 ms-auto }}</a></li>
-      <li x-data="themeToggle">
+      <!--ui:about--><li><a href="/about" class="mobile-menu-item">{{i info size-5 }} {{t:header.about}}</a></li><!--/ui:about-->
+      <!--ui:docs--><li><a href="/docs" class="mobile-menu-item">{{i book-open size-5 }} {{t:header.docs}}</a></li><!--/ui:docs-->
+      <!--ui:github--><li><a href="https://github.com/retyc/retyc-paste" class="mobile-menu-item" target="_blank" rel="noopener">{{i si:github size-5 }} GitHub {{i external-link size-4 ms-auto }}</a></li><!--/ui:github-->
+      <!--ui:language_picker--><li x-data="langPicker">
+        <label for="lang-picker-mobile" class="sr-only">{{t:header.language}}</label>
+        <select id="lang-picker-mobile" class="field" x-ref="select" @change="change">%%LANG_OPTIONS%%</select>
+      </li><!--/ui:language_picker-->
+      <!--ui:theme_toggle--><li x-data="themeToggle">
         <button type="button" class="mobile-menu-item" @click="toggle">
-          <span class="hidden items-center gap-3 dark:inline-flex">{{i sun size-5 }} Light mode</span>
-          <span class="inline-flex items-center gap-3 dark:hidden">{{i moon size-5 }} Dark mode</span>
+          <span class="hidden items-center gap-3 dark:inline-flex">{{i sun size-5 }} {{t:header.light_mode}}</span>
+          <span class="inline-flex items-center gap-3 dark:hidden">{{i moon size-5 }} {{t:header.dark_mode}}</span>
         </button>
-      </li>
+      </li><!--/ui:theme_toggle-->
     </ul>
   </nav>
 </header>

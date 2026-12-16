@@ -92,6 +92,23 @@ async function css(): Promise<{ url: string; fonts: Record<string, string> }> {
   return { url: await emit("app", "css", text), fonts };
 }
 
+/**
+ * Colour presets (src/themes/<name>.css, only CSS custom properties) emitted as hashed assets.
+ * dist/themes.json maps each selectable theme to its stylesheet URL ("" for the built-in look):
+ * the server reads it to validate `theme` and to link the chosen preset.
+ */
+async function themes(): Promise<Record<string, string>> {
+  const out: Record<string, string> = { retyc: "" };
+  for (const f of (await readdir(join(src, "themes"))).sort()) {
+    if (!f.endsWith(".css")) continue;
+    const name = f.slice(0, -4);
+    if (name === "retyc") throw new Error("themes/retyc.css: the default theme has no stylesheet");
+    const text = (await Bun.file(join(src, "themes", f)).text()).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ").trim();
+    out[name] = await emit(`theme-${name}`, "css", text);
+  }
+  return out;
+}
+
 // ---------- Templates ----------
 interface IconSet {
   width?: number;
@@ -110,19 +127,76 @@ function icon(spec: string, cls = ""): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ic.width ?? data.width ?? 24} ${data.width ?? 24}" class="${cls}" aria-hidden="true"${fill}>${ic.body}</svg>`;
 }
 
+// ---------- Languages ----------
+type Catalog = Record<string, string>;
+/** Language of the source texts, written at the root of dist; the others go under dist/i18n/<lang>/. */
+const SOURCE_LANG = "en";
+/** Pages whose prose is translated as a whole (pages/<name>.<lang>.html) rather than key by key. */
+const LONG_PAGES = ["about", "docs"];
+
+async function loadCatalogs(): Promise<Record<string, Catalog>> {
+  const out: Record<string, Catalog> = {};
+  for (const f of (await readdir(join(src, "i18n"))).sort()) {
+    if (!f.endsWith(".json")) continue;
+    const lang = f.slice(0, -5);
+    if (!/^[a-z]{2,3}$/.test(lang)) throw new Error(`i18n/${f}: the file name must be a lowercase language code`);
+    out[lang] = (await Bun.file(join(src, "i18n", f)).json()) as Catalog;
+  }
+  if (!out[SOURCE_LANG]) throw new Error(`i18n/${SOURCE_LANG}.json is missing`);
+  for (const [lang, c] of Object.entries(out))
+    for (const k of ["meta.name", "meta.og_locale"]) if (!c[k]) throw new Error(`i18n/${lang}.json: ${k} is required`);
+  // English first, then alphabetical.
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a === SOURCE_LANG ? -1 : b === SOURCE_LANG ? 1 : a.localeCompare(b))));
+}
+const catalogs = await loadCatalogs();
+const langs = Object.keys(catalogs);
+
+/** Lookup in a language, falling back to English (with a warning, once per key). */
+function translator(lang: string): (key: string) => string {
+  const warned = new Set<string>();
+  return (key) => {
+    const v = catalogs[lang]![key];
+    if (v !== undefined) return v;
+    const en = catalogs[SOURCE_LANG]![key];
+    if (en === undefined) throw new Error(`unknown i18n key ${key}`);
+    if (!warned.has(key)) {
+      warned.add(key);
+      console.warn(`warning: i18n/${lang}.json has no ${key}: using English`);
+    }
+    return en;
+  };
+}
+/**
+ * Text that mentions the AI features: when the catalog has a `<key>_no_ai` variant, both are
+ * written in ui markers and the server keeps the one matching ui_hide=ai.
+ */
+function aiAware(tr: (key: string) => string, key: string, map: (s: string) => string = (s) => s): string {
+  if (catalogs[SOURCE_LANG]![`${key}_no_ai`] === undefined) return map(tr(key));
+  return `<!--ui:ai-->${map(tr(key))}<!--/ui:ai--><!--ui:!ai-->${map(tr(`${key}_no_ai`))}<!--/ui:!ai-->`;
+}
+/** Keys with the "js." prefix are shipped to the browser, in each page. */
+function clientCatalog(tr: (key: string) => string): Catalog {
+  return Object.fromEntries(Object.keys(catalogs[SOURCE_LANG]!).filter((k) => k.startsWith("js.")).map((k) => [k, tr(k)]));
+}
+/** Public location of a page rendered in lang. */
+const outPath = (lang: string, out: string) => (lang === SOURCE_LANG ? out : `i18n/${lang}/${out}`);
+
 interface Page {
   src: string;
   out: string;
   /** Public path, for the canonical URL and the sitemap; unset for pages that are not indexed. */
   path?: string;
-  title: string;
-  description: string;
   robots?: string;
-  /** Builds the JSON-LD graph of the page from its rendered content. */
-  jsonld?: (content: string) => object[];
+  /** Builds the JSON-LD graph of the page from its rendered content and the translator. */
+  jsonld?: (content: string, tr: (key: string) => string, lang: string) => object[];
 }
 /** Replaced by the server with its public origin (internal/server/static.go). */
 const ORIGIN = "%%ORIGIN%%";
+/** Site name (config site_name), replaced by the server: HTML-escaped in HTML, as a JSON string body in JSON. */
+const NAME = "%%SITE_NAME%%";
+const NAME_JSON = "%%SITE_NAME_JSON%%";
+/** Name the page length limits are checked against. */
+const DEFAULT_NAME = "retyc-paste";
 
 const RETYC = {
   "@type": "Organization",
@@ -131,11 +205,11 @@ const RETYC = {
   url: "https://retyc.com/",
   logo: { "@type": "ImageObject", url: `${ORIGIN}/icon-512.png`, width: 512, height: 512 },
 };
-const SITE = { "@type": "WebSite", "@id": `${ORIGIN}/#website`, name: "retyc-paste", url: `${ORIGIN}/`, publisher: { "@id": RETYC["@id"] } };
+const SITE = { "@type": "WebSite", "@id": `${ORIGIN}/#website`, name: NAME_JSON, url: `${ORIGIN}/`, publisher: { "@id": RETYC["@id"] } };
 const breadcrumb = (name: string, path: string) => ({
   "@type": "BreadcrumbList",
   itemListElement: [
-    { "@type": "ListItem", position: 1, name: "retyc-paste", item: `${ORIGIN}/` },
+    { "@type": "ListItem", position: 1, name: NAME_JSON, item: `${ORIGIN}/` },
     { "@type": "ListItem", position: 2, name, item: `${ORIGIN}${path}` },
   ],
 });
@@ -166,22 +240,18 @@ const pages: Page[] = [
     src: "index",
     out: "index.html",
     path: "/",
-    title: "Encrypted text sharing for humans and AI — retyc-paste",
-    description:
-      "Zero-knowledge encrypted pastebin: share code, logs and notes securely, burn after reading. A PrivateBin alternative with MCP for AI assistants.",
-    jsonld: () => [
+    jsonld: (_, tr) => [
       SITE,
       {
         "@type": "WebApplication",
         "@id": `${ORIGIN}/#app`,
-        name: "retyc-paste",
+        name: NAME_JSON,
         url: `${ORIGIN}/`,
-        description:
-          "Zero-knowledge encrypted pastebin: text is encrypted in the browser and the key never reaches the server. Burn after reading, expiry, password, REST API and an MCP server for AI assistants.",
+        description: tr("ld.app_description"),
         applicationCategory: "DeveloperApplication",
         applicationSubCategory: "UtilitiesApplication",
         operatingSystem: "Any",
-        browserRequirements: "Requires JavaScript and the Web Crypto API.",
+        browserRequirements: tr("ld.browser_requirements"),
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
         image: `${ORIGIN}/og.png`,
@@ -196,12 +266,9 @@ const pages: Page[] = [
     src: "about",
     out: "about.html",
     path: "/about",
-    title: "How zero-knowledge encryption works — retyc-paste",
-    description:
-      "How retyc-paste encrypts your text in the browser with AES-256-GCM so the server never sees it, its limits, an FAQ and how to self-host it.",
-    jsonld: (content) => [
-      { "@type": "AboutPage", "@id": `${ORIGIN}/about`, url: `${ORIGIN}/about`, name: "About retyc-paste", isPartOf: SITE, publisher: RETYC },
-      breadcrumb("About", "/about"),
+    jsonld: (content, tr) => [
+      { "@type": "AboutPage", "@id": `${ORIGIN}/about`, url: `${ORIGIN}/about`, name: tr("ld.about_name"), isPartOf: SITE, publisher: RETYC },
+      breadcrumb(tr("ld.about_crumb"), "/about"),
       faq(content),
     ],
   },
@@ -209,43 +276,38 @@ const pages: Page[] = [
     src: "docs",
     out: "docs.html",
     path: "/docs",
-    title: "MCP for AI assistants, curl and API docs — retyc-paste",
-    description:
-      "Connect Claude, ChatGPT, Cursor or VS Code to the retyc-paste MCP server, share text with one curl command, or use the REST API and encrypted CLI.",
-    jsonld: () => [
+    jsonld: (_, tr, lang) => [
       {
         "@type": "TechArticle",
         "@id": `${ORIGIN}/docs`,
         url: `${ORIGIN}/docs`,
-        headline: "retyc-paste documentation: MCP for AI assistants, curl and REST API",
-        description:
-          "Connect AI assistants to the retyc-paste MCP server, share text with curl, and use the REST API, the end-to-end encrypted CLI and the local MCP server.",
-        inLanguage: "en",
+        headline: tr("ld.docs_headline"),
+        description: tr("ld.docs_description"),
+        inLanguage: lang,
         image: `${ORIGIN}/og.png`,
         isPartOf: SITE,
         author: RETYC,
         publisher: RETYC,
       },
-      breadcrumb("Docs", "/docs"),
+      breadcrumb(tr("ld.docs_crumb"), "/docs"),
     ],
   },
-  {
-    src: "paste",
-    out: "paste.html",
-    title: "Encrypted paste — retyc-paste",
-    robots: "noindex, nofollow, noarchive",
-    description: "Someone shared an encrypted paste with you. It is decrypted in your browser: the key in the link never reaches the server.",
-  },
-  {
-    src: "404",
-    out: "404.html",
-    title: "Page not found — retyc-paste",
-    description: "This page does not exist. retyc-paste is a zero-knowledge encrypted pastebin for humans and AI assistants.",
-  },
+  { src: "paste", out: "paste.html", robots: "noindex, nofollow, noarchive" },
+  { src: "404", out: "404.html" },
 ];
-for (const p of pages) {
-  if (p.title.length > 60 || !p.title.endsWith(" — retyc-paste")) throw new Error(`${p.out}: title must be ≤ 60 chars, brand last`);
-  if (p.description.length > 155) throw new Error(`${p.out}: description is ${p.description.length} chars (max 155)`);
+for (const lang of langs) {
+  const tr = translator(lang);
+  for (const p of pages) {
+    for (const suffix of ["", "_no_ai"]) {
+      const tkey = `page.${p.src}.title${suffix}`;
+      const dkey = `page.${p.src}.description${suffix}`;
+      if (suffix && catalogs[SOURCE_LANG]![tkey] === undefined && catalogs[SOURCE_LANG]![dkey] === undefined) continue;
+      const title = `${tr(catalogs[SOURCE_LANG]![tkey] === undefined ? `page.${p.src}.title` : tkey)} — ${DEFAULT_NAME}`;
+      if (title.length > 60) throw new Error(`${lang}/${p.out}: title must be ≤ 60 chars with the brand last`);
+      const desc = tr(catalogs[SOURCE_LANG]![dkey] === undefined ? `page.${p.src}.description` : dkey).replaceAll(NAME, DEFAULT_NAME);
+      if (desc.length > 155) throw new Error(`${lang}/${p.out}: description is ${desc.length} chars (max 155)`);
+    }
+  }
 }
 
 async function renderPages(urls: { css: string; app: string; theme: string; mdWorker: string; fonts: Record<string, string> }) {
@@ -258,42 +320,81 @@ async function renderPages(urls: { css: string; app: string; theme: string; mdWo
     "qr-dialog": await read("partials/qr-dialog.html"),
   };
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const expand = (html: string): string =>
-    html
-      .replace(/\{\{partial:([\w-]+)\}\}/g, (_, n: string) => expand(partials[n] ?? ""))
-      .replace(/\{\{i ([\w:-]+)(?: ([^}]*))?\}\}/g, (_, n: string, c?: string) => icon(n, c));
-  for (const p of pages) {
-    const content = await read(`pages/${p.src}.html`);
-    let html = layout.replace("{{content}}", content);
-    // JSON-LD is data, not script: script-src 'self' does not apply to it. "<" is escaped so
-    // the text can never close the element.
-    const ld = p.jsonld
-      ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": p.jsonld(content) }).replace(/</g, "\\u003c")}</script>`
-      : "";
-    html = expand(html)
-      .replaceAll("{{title}}", esc(p.title))
-      .replaceAll("{{description}}", esc(p.description))
-      .replaceAll("{{robots}}", p.robots ?? (p.path ? "index, follow" : "noindex, nofollow"))
-      .replace("{{canonical}}", p.path ? `<link rel="canonical" href="${ORIGIN}${p.path}">` : "")
-      .replace("{{jsonld}}", ld)
-      .replace("{{og:url}}", p.path ? `<meta property="og:url" content="${ORIGIN}${p.path}">` : "")
-      .replace("{{asset:app.css}}", urls.css)
-      .replace("{{asset:app.js}}", urls.app)
-      .replace("{{asset:theme.js}}", urls.theme)
-      .replace("{{asset:md-worker.js}}", urls.mdWorker)
-      .replace("{{font:400}}", urls.fonts["400"]!);
-    const left = html.match(/\{\{[^}]*\}\}/);
-    if (left) throw new Error(`${p.out}: unresolved ${left[0]}`);
-    await Bun.write(join(dist, p.out), html.replace(/\n{2,}/g, "\n"));
+  for (const lang of langs) {
+    const tr = translator(lang);
+    const expand = (html: string): string =>
+      html
+        .replace(/\{\{partial:([\w-]+)\}\}/g, (_, n: string) => expand(partials[n] ?? ""))
+        .replace(/\{\{i ([\w:-]+)(?: ([^}]*))?\}\}/g, (_, n: string, c?: string) => icon(n, c))
+        .replace(/\{\{t:([\w.-]+)(\|attr)?\}\}/g, (_, k: string, attr?: string) => (attr ? esc(tr(k)) : tr(k)));
+    for (const p of pages) {
+      let content = await read(`pages/${p.src}.html`);
+      if (lang !== SOURCE_LANG) {
+        const file = join(src, `pages/${p.src}.${lang}.html`);
+        if (await Bun.file(file).exists()) content = await Bun.file(file).text();
+        else if (LONG_PAGES.includes(p.src)) console.warn(`warning: pages/${p.src}.${lang}.html is missing: using English`);
+      }
+      let html = layout.replace("{{content}}", content);
+      // JSON-LD is data, not script: script-src 'self' does not apply to it. "<" is escaped so
+      // the text can never close the element.
+      const data = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+      const ld = p.jsonld
+        ? `<script type="application/ld+json">${data({ "@context": "https://schema.org", "@graph": p.jsonld(content, tr, lang) })}</script>`
+        : "";
+      // The page path of this language: the source language is the plain path, the others add ?lang=.
+      const href = p.path ? `${ORIGIN}${p.path}${lang === SOURCE_LANG ? "" : `?lang=${lang}`}` : "";
+      // hreflang alternates, wrapped in <!--lang:xx--> markers: the server drops the disabled languages.
+      const alternates =
+        p.path && langs.length > 1
+          ? [
+              ...langs.map((l) => `<!--lang:${l}--><link rel="alternate" hreflang="${l}" href="${ORIGIN}${p.path}?lang=${l}"><!--/lang:${l}-->`),
+              `<link rel="alternate" hreflang="x-default" href="${ORIGIN}${p.path}">`,
+            ].join("\n")
+          : "";
+      html = expand(html)
+        .replaceAll("{{lang}}", lang)
+        .replaceAll("{{og_locale}}", esc(tr("meta.og_locale")))
+        .replaceAll("{{title}}", `${aiAware(tr, `page.${p.src}.title`, esc)} — ${NAME}`)
+        .replaceAll("{{description}}", aiAware(tr, `page.${p.src}.description`, esc))
+        .replaceAll("{{robots}}", p.robots ?? (p.path ? "index, follow" : "noindex, nofollow"))
+        .replace("{{canonical}}", p.path ? `<link rel="canonical" href="${href}">` : "")
+        .replace("{{alternates}}", alternates)
+        .replace("{{jsonld}}", ld)
+        .replace("{{i18n}}", `<script type="application/json" id="i18n">${data(clientCatalog(tr))}</script>`)
+        .replace("{{og:url}}", p.path ? `<meta property="og:url" content="${href}">` : "")
+        .replace("{{asset:app.css}}", urls.css)
+        .replace("{{asset:app.js}}", urls.app)
+        .replace("{{asset:theme.js}}", urls.theme)
+        .replace("{{asset:md-worker.js}}", urls.mdWorker)
+        .replace("{{font:400}}", urls.fonts["400"]!);
+      const left = html.match(/\{\{[^}]*\}\}/);
+      if (left) throw new Error(`${lang}/${p.out}: unresolved ${left[0]}`);
+      await Bun.write(join(dist, outPath(lang, p.out)), html.replace(/\n{2,}/g, "\n"));
+    }
   }
 }
+
+/** dist/locales.json: the languages of this build, read by the server to validate and negotiate languages. */
+async function localesManifest() {
+  const out = Object.fromEntries(
+    langs.map((l) => [l, { name: catalogs[l]!["meta.name"], og_locale: catalogs[l]!["meta.og_locale"], footer_text: translator(l)("footer.text") }]),
+  );
+  await Bun.write(join(dist, "locales.json"), JSON.stringify(out, null, 2) + "\n");
+}
+
+/** Pages a deployment can hide (config ui_hide), by public path: their sitemap entry is wrapped in markers. */
+const HIDABLE: Record<string, string> = { "/about": "about", "/docs": "docs" };
 
 /** sitemap.xml with the indexed pages; the server drops it when PUBLIC_URL is unset. */
 async function sitemap() {
   const lastmod = new Date().toISOString().slice(0, 10);
   const urls = pages
     .filter((p) => p.path)
-    .map((p) => `  <url><loc>${ORIGIN}${p.path}</loc><lastmod>${lastmod}</lastmod></url>`)
+    .map((p) => {
+      const url = `<url><loc>${ORIGIN}${p.path}</loc><lastmod>${lastmod}</lastmod></url>`;
+      const ui = HIDABLE[p.path!];
+      return `  ${ui ? `<!--ui:${ui}-->${url}<!--/ui:${ui}-->` : url}`;
+    })
     .join("\n");
   await Bun.write(
     join(dist, "sitemap.xml"),
@@ -330,7 +431,9 @@ const [app, theme, mdWorker, style] = await Promise.all([
 ]);
 await renderPages({ css: style.url, app, theme, mdWorker, fonts: style.fonts });
 await cp(join(src, "static"), dist, { recursive: true });
+await Bun.write(join(dist, "themes.json"), JSON.stringify(await themes(), null, 2) + "\n");
 await sitemap();
+await localesManifest();
 const n = await precompress();
 
 const gz = (u: string) => Bun.gzipSync(new Uint8Array(require("node:fs").readFileSync(join(dist, u)))).length;

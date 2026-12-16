@@ -1,6 +1,7 @@
 // Languages offered for syntax highlighting (docs/SPEC.md §10). Identifiers are the
 // stored `language` values (format v2); each grammar is a separate chunk, loaded on demand.
 import type { LanguageFn } from "highlight.js";
+import { t } from "./i18n";
 
 export interface Language {
   id: string;
@@ -72,6 +73,9 @@ const ALIASES: Record<string, string> = {
 };
 
 /** The supported language for a stored identifier, or undefined when unknown. */
+/** Name shown to the reader: the other names are proper names, only plain text is translated. */
+export const languageLabel = (l: Language): string => (l.id === PLAINTEXT ? t("js.plaintext") : l.label);
+
 export function findLanguage(id: string | undefined): Language | undefined {
   if (!id) return undefined;
   const k = id.toLowerCase();

@@ -329,7 +329,7 @@ Flags > env (`RETYC_PASTE_*`) > optional YAML file (`--config`). Keys (env form)
 `ALLOW_NEVER`, `ALLOW_SERVER_ENCRYPTION`, `RATE_CREATE` (`2/m`: one paste every 30 s), `RATE_CREATE_BURST` (`2`), `RATE_CREATE_GLOBAL` (`1000/h`),
 `RATE_READ` (`120/m`), `RATE_READ_BURST`, `RATE_MCP` (`10/m`), `RATE_MCP_BURST`,
 `TRUSTED_PROXIES`, `PURGE_INTERVAL`, `MCP_ENABLED`, `MCP_MAX_CONCURRENT` (`4`),
-`WEBMCP_ORIGIN_TRIAL`, `CSP`, `HEAD_HTML_FILE`, `LOG_LEVEL`, `LOG_FORMAT` (`text`|`json`). `PUBLIC_URL` is an origin (no path).
+`WEBMCP_ORIGIN_TRIAL`, `CSP`, `HEAD_HTML_FILE`, the customisation keys below, `LOG_LEVEL`, `LOG_FORMAT` (`text`|`json`). `PUBLIC_URL` is an origin (no path).
 `WEBMCP_ORIGIN_TRIAL` is a comma-separated list of browser Origin Trial tokens (base64), each
 sent as an `Origin-Trial` response header on HTML pages, to enable WebMCP (§10) in browsers
 that gate it behind a trial.
@@ -344,6 +344,67 @@ scripts and styles are refused by the default policy, and the origin of an exter
 be allowed in `CSP`. Such a script runs in the page and can read the key in the URL fragment and
 the decrypted text: only point it at an origin you trust.
 `S3_SECRET_KEY` is read from env or YAML only, never from a flag.
+
+### Customisation
+
+Branding, theme and visible UI elements are configuration only; the defaults reproduce the stock
+look. Everything is applied once at startup to the embedded frontend (root HTML pages,
+`site.webmanifest`, `sitemap.xml`), so no code change or rebuild is needed.
+
+| Key (env form) | Default | Effect |
+|---|---|---|
+| `SITE_NAME` | `retyc-paste` | Name shown in the header, `<title>` suffix, `og:site_name`, JSON-LD, web manifest and the tab title of a paste. 1 to 64 characters, no control characters. The default keeps the two-tone logo text. Crypto domain strings are protocol, not branding, and never change. |
+| `FOOTER_TEXT` | `retyc-paste — an open-source project by` | Plain text of the footer (escaped). |
+| `FOOTER_LINK_TEXT`, `FOOTER_LINK_URL` | `Retyc`, `https://retyc.com/` | Footer link; an absolute `http(s)` URL. No link when either is empty. |
+| `BRANDING_DIR` | empty | Directory whose files replace the built-in root files of the same name. Allowed names: `logo.png`, `logo.svg`, `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og.png`. Each file is read at startup (at most 2 MiB); other files are ignored with a warning. A `logo.svg` replaces `logo.png` in the header (`LOGO_FILE` wins over both). |
+| `THEME` | `retyc` | Built-in colour preset: `retyc`, `emerald`, `violet`, `amber` or `slate`. A preset only overrides CSS custom properties. An unknown name fails the startup. |
+| `PRIMARY_COLOR` | empty | Brand colour, `#rrggbb` or `#rgb` (case-insensitive), without writing CSS. The server derives the 50 to 950 shade scale (see below) and the page background (`--band-bg`, `--band-bg-deep`, `--page-light-*`) from it, writes them as `--color-cornflower-blue-*` and serves them as the content-hashed, immutable asset `/assets/colors-<hash>.css`, linked after the theme and before `CUSTOM_CSS_FILE` (precedence: theme, colours, custom CSS). Also the `theme-color` of the pages. Empty keeps the colours of the theme preset. An invalid value fails the startup. |
+| `SECONDARY_COLOR` | empty | Same for the secondary colour: the scale is written as `--color-jacaranda-*` (the colour itself is step 500) and the light page glow follows it. |
+| `LOGO_FILE` | empty | One image (PNG, SVG, JPEG or WebP, at most 2 MiB, checked by its content, not its name) used as the logo. It is served at the stable root path `/logo.<ext>` (`png`, `svg`, `jpg` or `webp`) and used by the header on desktop and mobile in both colour schemes. It takes precedence over a `logo.png`/`logo.svg` of `BRANDING_DIR`. Unless `BRANDING_DIR` provides `favicon.svg` or `favicon.ico`, it is also the favicon (the `<link rel="icon">` tags are rewritten with the right `type`); a PNG logo also replaces the `apple-touch-icon` and, unless `BRANDING_DIR` provides `icon-192.png` or `icon-512.png`, the icons of the web manifest, an SVG logo the SVG icon of the manifest. Other built-in icons and `og.png` are unchanged. An unreadable, oversized or mistyped file fails the startup. |
+| `CUSTOM_CSS_FILE` | empty | Operator stylesheet (UTF-8, at most 256 KiB) served as the content-hashed, immutable same-origin asset `/assets/custom-<hash>.css`, linked after the theme. It is the way to build a fully custom theme: override the same custom properties (`--color-cornflower-blue-*` primary palette, `--color-jacaranda-*` secondary palette, `--band-bg`, `--band-bg-deep`, `--page-light-from`, `--page-light-to`, `--page-light-glow`, `--ui-*`). |
+| `DEFAULT_COLOR_SCHEME` | `dark` | `dark`, `light` or `system` (follows `prefers-color-scheme`). Used until a visitor picks a scheme with the toggle (stored in the browser). |
+| `DEFAULT_LANGUAGE`, `LANGUAGES` | `en`, all available | See "Languages" below. |
+| `UI_HIDE` | empty | Comma-separated list of elements to remove: `ai` (the "Use with AI" button, its dialog, the AI/MCP promo blocks of the home page and the WebMCP tool registration in the page), `about` (links, the `/about` page, which answers 404, and its sitemap entry), `docs` (same for `/docs`), `github` (GitHub links), `version` (footer version), `theme_toggle` (dark/light buttons), `language_picker` (the language selector; it is also absent when a single language is enabled), `footer` (the whole footer). Unknown values fail the startup. |
+
+### Languages
+
+The web UI is translated at build time. Each language is a message catalog `web/src/i18n/<lang>.json`
+(flat keys, `{name}` placeholders; `en` is the source of truth). The build renders every page once
+per language: English at the usual paths (`index.html`...), the others under `i18n/<lang>/` in the
+embedded files, which the server never serves as root files. Long prose pages (about, docs) may
+be translated as a whole in `web/src/pages/<lang>/<page>.html`. A key or page missing from a
+non-English language falls back to English with a build warning. `locales.json` lists the languages
+of a build (code, native name, `og:locale`).
+
+| Key (env form) | Default | Effect |
+|---|---|---|
+| `DEFAULT_LANGUAGE` | `en` | Language used when nothing else matches. Must be an available and enabled language. |
+| `LANGUAGES` | all available | Comma-separated enabled languages (must include `DEFAULT_LANGUAGE`). Unknown codes fail the startup. |
+
+Per HTML page request (pages, the paste page and the 404 page) the language is the first match of:
+the `lang` query parameter (if enabled), the `lang` cookie (if enabled), the `Accept-Language`
+header (q-values honoured, `q=0` ignored, the primary subtag is matched: `fr-CA` gives `fr`), then
+`DEFAULT_LANGUAGE`. The response carries `Content-Language` and `Vary: Accept-Language, Cookie`.
+The header language picker (hidden with a single language, or with `UI_HIDE=language_picker`)
+stores the choice in the `lang` cookie (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over
+https). Localized pages set `<html lang>`, `og:locale` and `hreflang` alternates
+(`?lang=xx`, plus `x-default`). Operator texts (`SITE_NAME`, a non-default `FOOTER_TEXT`) are
+used verbatim in every language; the default footer text is translated. The page language does
+not affect the API, the crypto format or paste contents.
+
+Shade scale of `PRIMARY_COLOR` and `SECONDARY_COLOR`: the colour is converted to OKLCH and the
+other steps keep its hue and (fading towards both ends) its chroma, following a fixed lightness
+curve (50 is about 0.97, 600 about 0.55, 950 about 0.29), out-of-gamut values losing chroma. The
+primary colour is the step 600 (the colour of the interface in light mode) or, when its lightness
+is above 0.57, step 500 with a darker 600. Step 600 is capped at lightness 0.55 (at least 4.5:1
+against white) and step 400, the primary colour in dark mode, floored at 0.64 (readable on the
+dark header). The lightness of the given colour is limited to 0.3 to 0.86, white and black
+therefore give a usable grey scale. The secondary colour is always step 500. The theme colour of
+the browser (`<meta name="theme-color">`) is the primary colour when set, otherwise the dark header
+colour of the theme preset.
+
+`MCP_ENABLED` still alone governs the hosted `/mcp` endpoint, and `llms.txt` and
+`/api/v1/openapi.json` are not affected by `UI_HIDE`. `GET /api/v1/config` carries no branding.
 
 ## 9. Binary
 

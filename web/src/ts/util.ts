@@ -1,9 +1,14 @@
 import { ApiError } from "./api";
+import { fmtNumber, t } from "./i18n";
 
-export const MSG_GENERIC = "Something went wrong.";
-export const MSG_NOT_FOUND = "Paste not found, expired or already burned.";
-export const MSG_NO_CRYPTO =
-  "Your browser does not support the required encryption features (WebCrypto / CompressionStream).";
+export const msgGeneric = () => t("js.generic");
+export const msgNotFound = () => t("js.not_found");
+export const msgNoCrypto = () => t("js.no_crypto");
+
+/** Site name set by the server (config site_name) in <meta name="application-name">. */
+export function siteName(): string {
+  return document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content || "retyc-paste";
+}
 
 export async function copyText(s: string): Promise<boolean> {
   try {
@@ -23,9 +28,9 @@ export async function copyText(s: string): Promise<boolean> {
 }
 
 export function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1048576) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
-  return `${(n / 1048576).toFixed(1)} MB`;
+  if (n < 1024) return t("js.size_b", { n: fmtNumber(n) });
+  if (n < 1048576) return t("js.size_kb", { n: fmtNumber(n / 1024, n < 10240 ? 1 : 0) });
+  return t("js.size_mb", { n: fmtNumber(n / 1048576, 1) });
 }
 
 export function fmtRemaining(ms: number): string {
@@ -33,20 +38,20 @@ export function fmtRemaining(ms: number): string {
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (d) return `${d}d ${h}h`;
-  if (h) return `${h}h ${m}m`;
-  if (m) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
-  return `${s}s`;
+  if (d) return t("js.remaining_dh", { d, h });
+  if (h) return t("js.remaining_hm", { h, m });
+  if (m) return t("js.remaining_ms", { m, s: String(s % 60).padStart(2, "0") });
+  return t("js.remaining_s", { s });
 }
 
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 429) return e.retryAfter ? `Too many requests. Try again in ${e.retryAfter} seconds.` : "Too many requests. Try again in a moment.";
-    if (e.status === 404) return MSG_NOT_FOUND;
-    if (e.status === 0) return "Network error. Check your connection and try again.";
-    return e.message || MSG_GENERIC;
+    if (e.status === 429) return e.retryAfter ? t("js.too_many_retry", { seconds: e.retryAfter }) : t("js.too_many");
+    if (e.status === 404) return msgNotFound();
+    if (e.status === 0) return t("js.network");
+    return e.message || msgGeneric();
   }
-  return e instanceof Error && e.message ? e.message : MSG_GENERIC;
+  return e instanceof Error && e.message ? e.message : msgGeneric();
 }
 
 export const hasCrypto = () =>

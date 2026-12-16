@@ -1,25 +1,22 @@
 import { deletePaste, getConfig } from "./api";
-import { MSG_BAD_TITLE, validTitle } from "./crypto";
-import { findLanguage, languageFromTitle, LANGUAGES, PLAINTEXT } from "./languages";
+import { MAX_TITLE_BYTES, validTitle } from "./crypto";
+import { compare, t, tn } from "./i18n";
+import { findLanguage, languageFromTitle, languageLabel, LANGUAGES, PLAINTEXT } from "./languages";
 import { DEFAULT_CONFIG, expirationChoices, publish, tooLargeMessage, type Published } from "./publish";
 import { gutterText, parsePresets } from "./pure";
 import { openQRDialog } from "./qr";
 import { canPreviewMarkdown, highlightInto, renderMarkdownInto } from "./render";
-import { copyText, errorMessage, fmtBytes, hasCrypto, MSG_NO_CRYPTO } from "./util";
+import { copyText, errorMessage, fmtBytes, hasCrypto, msgNoCrypto } from "./util";
 
 export const CLONE_KEY = "retyc-paste:clone";
 const encoder = new TextEncoder();
 
-const EXPIRATION_LABELS: Record<string, string> = {
-  "5m": "5 minutes",
-  "1h": "1 hour",
-  "1d": "1 day",
-  "1w": "1 week",
-  "1mo": "1 month",
-  never: "Never",
+/** Label of an expiration choice: a known one is translated, any other is shown as the server names it. */
+const expirationLabel = (value: string): string => {
+  const key = `js.exp_${value}`;
+  const label = t(key);
+  return label === key ? value : label;
 };
-
-const MSG_PREVIEW_FAILED = "This Markdown could not be previewed in time: showing its source.";
 
 /** Bumped on each preview: a rendering that finishes after a newer one (or after Edit) is dropped. */
 let previewRun = 0;
@@ -28,8 +25,8 @@ const countLines = (s: string) => (s ? s.split("\n").length : 1);
 
 /** Language choices: plain text first, then by label. "" (auto) is a separate option. */
 const LANGUAGE_CHOICES = [...LANGUAGES]
-  .sort((a, b) => (a.id === PLAINTEXT ? -1 : b.id === PLAINTEXT ? 1 : a.label.localeCompare(b.label)))
-  .map((l) => ({ id: l.id, label: l.label }));
+  .map((l) => ({ id: l.id, label: languageLabel(l) }))
+  .sort((a, b) => (a.id === PLAINTEXT ? -1 : b.id === PLAINTEXT ? 1 : compare(a.label, b.label)));
 
 /** What "New paste from this" hands over: JSON, or the bare text (older pages). */
 function parseClone(raw: string): { text: string; title: string; language: string } {
@@ -95,16 +92,16 @@ export default () => ({
         this.count(c.text);
       }
     } catch {}
-    if (!hasCrypto()) this.error = MSG_NO_CRYPTO;
+    if (!hasCrypto()) this.error = msgNoCrypto();
     let cfg = DEFAULT_CONFIG;
     try {
       cfg = await getConfig();
     } catch {
-      this.warn = "Could not load server settings, using defaults.";
+      this.warn = t("js.config_failed");
     }
     this.maxSize = cfg.max_size;
     const { list, def } = expirationChoices(cfg);
-    this.expirations = list.map((value) => ({ value, label: EXPIRATION_LABELS[value] ?? value }));
+    this.expirations = list.map((value) => ({ value, label: expirationLabel(value) }));
     this.expiration = def;
     this.applyPresets(list);
     document.getElementById("editor")?.focus();
@@ -117,7 +114,7 @@ export default () => ({
     this.burnPreset = this.burn = p.burn ?? false;
     this.pwRequired = p.password ?? false;
     if (p.passwordIgnored) {
-      this.warn = "The password in this link was ignored: never put a password in a URL.";
+      this.warn = t("js.password_ignored");
       // At least drop it from this history entry.
       const url = new URL(location.href);
       url.searchParams.delete("password");
@@ -197,7 +194,7 @@ export default () => ({
       } catch {
         if (current()) {
           this.previewMd = false;
-          this.previewNote = MSG_PREVIEW_FAILED;
+          this.previewNote = t("js.preview_failed");
         }
       }
     }
@@ -211,7 +208,7 @@ export default () => ({
     return !this.previewing;
   },
   get previewLabel(): string {
-    return this.previewing ? "Edit" : "Preview";
+    return this.previewing ? t("js.edit") : t("js.preview");
   },
   get previewDisabled(): boolean {
     return !this.previewing && this.text.trim() === "";
@@ -235,15 +232,15 @@ export default () => ({
     return this.previewing && this.previewNote !== "";
   },
   get editorHint(): string {
-    if (!this.previewing) return "Tab inserts a tab · Shift+Tab leaves the editor";
-    if (this.previewMd) return "Preview · Markdown";
+    if (!this.previewing) return t("js.editor_hint");
+    if (this.previewMd) return t("js.hint_preview_md");
     const l = findLanguage(this.previewLang);
-    if (!l) return "Preview · Plain text";
-    return `Preview · ${l.label}${this.previewDetected ? " (detected)" : ""}`;
+    if (!l) return t("js.hint_preview_plain");
+    return t(this.previewDetected ? "js.hint_preview_lang_detected" : "js.hint_preview_lang", { language: languageLabel(l) });
   },
 
   get stats(): string {
-    return `${this.lines} ${this.lines === 1 ? "line" : "lines"} · ${fmtBytes(this.bytes)} / ${fmtBytes(this.maxSize)}`;
+    return t("js.stats", { lines: tn("js.lines", this.lines), size: fmtBytes(this.bytes), max: fmtBytes(this.maxSize) });
   },
   get over(): boolean {
     return this.bytes > this.maxSize;
@@ -268,8 +265,8 @@ export default () => ({
   },
   get shareHint(): string {
     return [
-      this.burn ? "Burn after reading: the first person who opens the link will delete it." : "",
-      this.password ? "This paste is password protected. Share the password through another channel." : "",
+      this.burn ? t("js.share_burn") : "",
+      this.password ? t("js.share_password") : "",
     ].filter(Boolean).join(" ");
   },
   /** The title breaks the format's rule (SPEC §2): too long in UTF-8 bytes, or a control character. */
@@ -281,20 +278,20 @@ export default () => ({
     return String(this.titleInvalid);
   },
   get titleError(): string {
-    return MSG_BAD_TITLE;
+    return t("js.bad_title", { max: MAX_TITLE_BYTES });
   },
   get autoLabel(): string {
     const l = languageFromTitle(this.title);
-    return l ? `Auto: ${l.label} (from the file name)` : "Auto-detect";
+    return l ? t("js.auto_from_title", { language: languageLabel(l) }) : t("js.auto");
   },
   get burnLabel(): string {
     return this.burn ? "true" : "false";
   },
   get createLabel(): string {
-    return this.busy ? "Encrypting…" : "Create paste";
+    return this.busy ? t("js.encrypting") : t("js.create_paste");
   },
   get copyLabel(): string {
-    return this.copied ? "Copied" : "Copy";
+    return this.copied ? t("js.copied") : t("js.copy");
   },
   togglePw() {
     this.showPw = !this.showPw;
@@ -306,10 +303,10 @@ export default () => ({
     (e.target as HTMLInputElement).select();
   },
   get pwLabel(): string {
-    return this.pwRequired ? "Password (required)" : "Password (optional)";
+    return this.pwRequired ? t("js.pw_required") : t("js.pw_optional");
   },
   get pwPlaceholder(): string {
-    return this.pwRequired ? "Required by this link" : "Extra protection";
+    return this.pwRequired ? t("js.pw_placeholder_required") : t("js.pw_placeholder");
   },
   get pwRequiredLabel(): string {
     return String(this.pwRequired);
@@ -324,7 +321,7 @@ export default () => ({
   async create() {
     if (this.result || this.busy) return;
     if (!this.text.trim()) {
-      this.error = "Write something first.";
+      this.error = t("js.write_first");
       return;
     }
     if (this.over) {
@@ -334,12 +331,12 @@ export default () => ({
       return;
     }
     if (this.titleInvalid) {
-      this.error = MSG_BAD_TITLE;
+      this.error = this.titleError;
       document.getElementById("title")?.focus();
       return;
     }
     if (this.pwRequired && !this.password) {
-      this.error = "This link asks for a password: set one first.";
+      this.error = t("js.pw_link_asks");
       document.getElementById("pw")?.focus();
       return;
     }
@@ -391,7 +388,7 @@ export default () => ({
     }
   },
   showQr() {
-    if (this.result && !this.deleted) openQRDialog(this.result.url, "QR code of the share link");
+    if (this.result && !this.deleted) openQRDialog(this.result.url, t("js.qr_label_share"));
   },
   reset() {
     this.result = null;
